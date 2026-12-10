@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import StoryViewer from './StoryViewer';
+import { useReducedMotion } from 'framer-motion';
 
 // Mock Framer Motion
 jest.mock('framer-motion', () => ({
@@ -13,6 +14,7 @@ jest.mock('framer-motion', () => ({
   },
   AnimatePresence: ({ children }) => <>{children}</>,
   animate: jest.fn(() => ({ stop: jest.fn() })),
+  useReducedMotion: jest.fn(() => false),
 }));
 
 // Mock Audio Context
@@ -56,6 +58,7 @@ describe('StoryViewer', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        useReducedMotion.mockReturnValue(false);
         // Setup minimal env vars if needed, though babel config handles import.meta
         process.env.BASE_URL = '/';
     });
@@ -111,6 +114,16 @@ describe('StoryViewer', () => {
             });
 
             // Now hasStarted should be true, and Slide 1 should be visible
+            expect(screen.getByText('Slide 1')).toBeInTheDocument();
+        });
+
+        it('starts paused without the spotlight sequence when reduced motion is requested', () => {
+            useReducedMotion.mockReturnValue(true);
+            render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
+            fireEvent.click(screen.getByText(/Start the Show/i));
+            expect(screen.getByText('Slide 1')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /resume/i })).toBeInTheDocument();
+            act(() => jest.advanceTimersByTime(5000));
             expect(screen.getByText('Slide 1')).toBeInTheDocument();
         });
     });

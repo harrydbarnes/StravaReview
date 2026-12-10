@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
 
 const DEFAULT_SLIDE_DURATION_MS = 6000;
 
-const ProgressBars = memo(({ slides, currentIndex, progressColorClass, onJump }) => {
+const ProgressBars = memo(({ slides, currentIndex, progressColorClass, onJump, staticProgress = false }) => {
     return (
         <div className="absolute top-0 left-0 right-0 z-20 flex gap-1 p-2" aria-label="Slides navigation">
             {slides.map((slide, idx) => {
@@ -27,9 +27,9 @@ const ProgressBars = memo(({ slides, currentIndex, progressColorClass, onJump })
                         <motion.div
                             key={`${slide.id || idx}-${isActive}`}
                             className={clsx("h-full", progressColorClass)}
-                            initial={{ width: isPast ? '100%' : '0%' }}
+                            initial={{ width: isPast || (staticProgress && isActive) ? '100%' : '0%' }}
                             animate={{ width: isPast || isActive ? '100%' : '0%' }}
-                            transition={{ duration: isActive ? duration / 1000 : 0, ease: 'linear' }}
+                            transition={{ duration: isActive && !staticProgress ? duration / 1000 : 0, ease: 'linear' }}
                         />
                     </button>
                 );
@@ -46,7 +46,8 @@ ProgressBars.propTypes = {
     })).isRequired,
     currentIndex: PropTypes.number.isRequired,
     progressColorClass: PropTypes.string.isRequired,
-    onJump: PropTypes.func.isRequired
+    onJump: PropTypes.func.isRequired,
+    staticProgress: PropTypes.bool
 };
 
 export default ProgressBars;

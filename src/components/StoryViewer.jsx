@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Volume2, VolumeX, Pause, Play } from 'lucide-react';
 import clsx from 'clsx';
 import ProgressBars from './ProgressBars';
@@ -114,8 +114,9 @@ const Controls = React.memo(({
 Controls.displayName = 'Controls';
 
 const StoryViewer = ({ slides, onClose }) => {
+  const reducedMotion = useReducedMotion();
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  const [isPaused, setIsPaused] = useState(() => !!reducedMotion);
   const [hasStarted, setHasStarted] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [theme, setTheme] = useState('black');
@@ -338,6 +339,10 @@ const StoryViewer = ({ slides, onClose }) => {
       if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
           audioCtxRef.current.resume().catch(e => console.warn("Audio Context resume failed", e));
       }
+      if (reducedMotion) {
+          setHasStarted(true);
+          return;
+      }
       setIsStarting(true);
       setTimeout(() => {
           setHasStarted(true);
@@ -405,7 +410,7 @@ const StoryViewer = ({ slides, onClose }) => {
     } else if (x > width * TAP_ZONE_NEXT_BOUNDARY) {
         handleNext();
         // Resume auto-play if tapping next
-        if (isPaused) setIsPaused(false);
+        if (isPaused && !reducedMotion) setIsPaused(false);
     } else {
         // togglePause(); // User requested to only pause via the button
         resetPauseHintTimer();
@@ -454,8 +459,9 @@ const StoryViewer = ({ slides, onClose }) => {
                     initial: { y: 0 },
                     animate: { y: 0 },
                     exit: {
-                        y: '-100%',
-                        transition: { duration: 1.2, delay: 0.6, ease: "easeInOut" }
+                        y: reducedMotion ? 0 : '-100%',
+                        opacity: reducedMotion ? 0 : 1,
+                        transition: reducedMotion ? { duration: 0 } : { duration: 1.2, delay: 0.6, ease: "easeInOut" }
                     }
                 }}
                 className="absolute inset-0 z-50 bg-black flex items-center justify-center flex-col text-center overflow-hidden"
@@ -488,7 +494,7 @@ const StoryViewer = ({ slides, onClose }) => {
                         }
                     }}
                     initial="idle"
-                    animate={isStarting ? "blinding" : "idle"}
+                    animate={reducedMotion ? { x: '-50%', y: '-50%' } : isStarting ? "blinding" : "idle"}
                     transition={{
                         idle: {
                             y: { duration: 8, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" },
@@ -532,6 +538,7 @@ const StoryViewer = ({ slides, onClose }) => {
             currentIndex={currentIndex}
             progressColorClass={textColor.replace('text-', 'bg-')}
             onJump={setCurrentIndex}
+            staticProgress={!!reducedMotion}
         />
 
         {/* Mobile Controls (Inside Card) */}
@@ -566,8 +573,8 @@ const StoryViewer = ({ slides, onClose }) => {
             >
                 <motion.div
                 initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: [0, 1, 0], x: [0, -10, 0] }}
-                transition={{ repeat: Infinity, duration: 2 }}
+                animate={reducedMotion ? { opacity: 1, x: 0 } : { opacity: [0, 1, 0], x: [0, -10, 0] }}
+                transition={reducedMotion ? { duration: 0 } : { repeat: Infinity, duration: 2 }}
                 className={clsx("p-4 rounded-full backdrop-blur-sm", theme === 'white' ? 'bg-black/10 text-black' : 'bg-white/10 text-white')}
                 >
                 <ChevronLeft size={32} />
@@ -575,8 +582,8 @@ const StoryViewer = ({ slides, onClose }) => {
 
                 <motion.div
                 initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: [0, 1, 0], x: [0, 10, 0] }}
-                transition={{ repeat: Infinity, duration: 2, delay: 0.5 }}
+                animate={reducedMotion ? { opacity: 1, x: 0 } : { opacity: [0, 1, 0], x: [0, 10, 0] }}
+                transition={reducedMotion ? { duration: 0 } : { repeat: Infinity, duration: 2, delay: 0.5 }}
                 className={clsx("p-4 rounded-full backdrop-blur-sm", theme === 'white' ? 'bg-black/10 text-black' : 'bg-white/10 text-white')}
                 >
                 <ChevronRight size={32} />
@@ -602,7 +609,7 @@ const StoryViewer = ({ slides, onClose }) => {
 
                  <motion.button
                     initial={{ y: 0, opacity: 1 }}
-                    animate={{ y: showPauseHint ? 0 : 200, opacity: showPauseHint ? 1 : 0 }}
+                    animate={{ y: showPauseHint || reducedMotion ? 0 : 200, opacity: showPauseHint || reducedMotion ? 1 : 0 }}
                     transition={{ duration: 0.5 }}
                     onClick={(e) => {
                         e.stopPropagation();

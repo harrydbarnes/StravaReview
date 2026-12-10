@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
 import PropTypes from 'prop-types';
@@ -8,6 +7,15 @@ const HowToSetup = ({ isOpen, onClose }) => {
   const [hostname] = useState(window.location.hostname);
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef(null);
+  const dialogRef = useRef(null);
+  const backdropPressRef = useRef(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen]);
 
   useEffect(() => {
     return () => clearTimeout(timeoutRef.current);
@@ -31,31 +39,29 @@ const HowToSetup = ({ isOpen, onClose }) => {
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
-          />
-
-          <motion.div
-            role="dialog"
-            aria-modal="true"
+          <dialog
+            ref={dialogRef}
             aria-labelledby="howto-heading"
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.9, opacity: 0 }}
-            className="relative bg-zinc-900 border border-white/10 p-6 md:p-8 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+            onClose={() => { if (isOpen) onClose(); }}
+            onPointerDown={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              backdropPressRef.current = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+            }}
+            onPointerUp={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+              if (backdropPressRef.current && outside) onClose();
+              backdropPressRef.current = false;
+            }}
+            className="setup-dialog fixed m-auto bg-zinc-900 border border-white/10 p-6 md:p-8 rounded-2xl max-w-lg w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto shadow-2xl text-left"
           >
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
+              className="absolute top-4 right-4 min-w-11 min-h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors"
               aria-label="Close"
               title="Close"
+              type="button"
+              autoFocus
             >
               <X size={24} />
             </button>
@@ -139,10 +145,7 @@ const HowToSetup = ({ isOpen, onClose }) => {
                 Got it
               </button>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+          </dialog>
   );
 };
 

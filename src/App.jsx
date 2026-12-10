@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { generateMockActivities, analyzeData } from './utils/dataProcessor';
 import { getAuthUrl, exchangeToken, fetchActivities, fetchAthlete } from './utils/stravaApi';
 import { getCityFromCoords } from './utils/geocoder';
@@ -17,6 +17,7 @@ const STORAGE_KEY_LOCATION = 'strava_review_location';
 const INITIAL_AUDIO_VOLUME = 0.5;
 
 function App() {
+  const reducedMotion = useReducedMotion();
   const currentYear = new Date().getFullYear();
   const [targetYear, setTargetYear] = useState(() => {
     const savedYear = Number(sessionStorage.getItem(STORAGE_KEY_YEAR));
@@ -280,9 +281,9 @@ function App() {
 
   // Reuse the loading spinner for Suspense fallback
   const LoadingFallback = () => (
-    <div className="h-full w-full bg-black flex flex-col items-center justify-center gap-4">
-        <div className="w-8 h-8 border-4 border-brand-orange border-t-transparent rounded-full animate-spin" />
-        <p className="text-white text-sm font-medium animate-pulse">Loading experience...</p>
+    <div role="status" className="h-full w-full bg-black flex flex-col items-center justify-center gap-4">
+        <div className="w-8 h-8 border-4 border-brand-orange border-t-transparent rounded-full motion-safe:animate-spin" />
+        <p className="text-white text-sm font-medium motion-safe:animate-pulse">Loading experience...</p>
     </div>
   );
 
@@ -292,7 +293,7 @@ function App() {
         <div className="w-full min-h-full flex flex-col items-center justify-center p-4 py-10 relative overflow-hidden">
             {/* Background accent */}
             <motion.div
-                animate={{
+                animate={reducedMotion ? { top: '-20%', left: isDesktop ? '60%' : '40%' } : {
                     // Rounded path (chamfered corners)
                     // Start Top-Right-ish -> Turn -> Right -> Turn -> Bottom -> Turn -> Left -> Turn -> Top
                     top:  ['-20%', '-20%', '0%',   '40%',  '60%',  '60%',  '40%',  '0%',   '-20%', '-20%'],
@@ -318,16 +319,16 @@ function App() {
             </p>
 
             {error && (
-                <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-400 text-sm text-left">
+                <div role="alert" className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-400 text-sm text-left">
                     <AlertCircle size={20} />
                     {error}
                 </div>
             )}
 
             {loading ? (
-                <div className="flex flex-col items-center gap-4">
-                    <div className="w-8 h-8 border-4 border-brand-orange border-t-transparent rounded-full animate-spin" />
-                    <p className="text-sm font-medium animate-pulse">{loadingStatus}</p>
+                <div role="status" className="flex flex-col items-center gap-4">
+                    <div className="w-8 h-8 border-4 border-brand-orange border-t-transparent rounded-full motion-safe:animate-spin" />
+                    <p className="text-sm font-medium motion-safe:animate-pulse">{loadingStatus}</p>
                 </div>
             ) : (
                 <div className="w-full space-y-4">
@@ -362,7 +363,7 @@ function App() {
                                     value={clientId}
                                     onChange={(e) => setClientId(e.target.value)}
                                     placeholder="e.g., 12345"
-                                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 focus:outline-none focus:border-brand-orange transition-colors"
+                                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 focus:border-brand-orange transition-colors"
                                 />
                             </div>
                             <div className="space-y-3">
@@ -375,7 +376,7 @@ function App() {
                                     value={clientSecret}
                                     onChange={(e) => setClientSecret(e.target.value)}
                                     placeholder="e.g., a1b2c3..."
-                                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 focus:outline-none focus:border-brand-orange transition-colors"
+                                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 focus:border-brand-orange transition-colors"
                                 />
                             </div>
                             <p className="text-xs text-gray-500">

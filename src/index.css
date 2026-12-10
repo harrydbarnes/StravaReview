@@ -12,6 +12,22 @@
   --color-red-950: theme('colors.red.950');
 }
 
+.setup-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.setup-dialog::backdrop {
+  background: rgb(0 0 0 / 80%);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+:where(button, input, select, a):focus-visible {
+  outline: 2px solid #fc4c02;
+  outline-offset: 3px;
+}
+
 @layer utilities {
   .font-marker {
     font-family: 'Permanent Marker', cursive;

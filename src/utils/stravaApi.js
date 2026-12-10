@@ -2,13 +2,14 @@ const STRAVA_AUTH_URL = 'https://www.strava.com/oauth/authorize';
 const STRAVA_TOKEN_URL = 'https://www.strava.com/oauth/token';
 const STRAVA_API_BASE = 'https://www.strava.com/api/v3';
 
-export const getAuthUrl = (clientId, redirectUri) => {
+export const getAuthUrl = (clientId, redirectUri, state) => {
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
     approval_prompt: 'auto',
     scope: 'activity:read_all',
+    state,
   });
   return `${STRAVA_AUTH_URL}?${params.toString()}`;
 };
@@ -54,9 +55,11 @@ export const fetchActivities = async (accessToken, year) => {
   const perPage = 200; // Strava allows up to 200
   const targetYear = year || new Date().getFullYear();
   // Epoch timestamp for Jan 1st of target year
-  const after = Math.floor(Date.UTC(targetYear, 0, 1) / 1000);
+  // Fetch a little beyond each boundary so activities in other time zones are
+  // retained, then filter using Strava's local activity date in analyzeData.
+  const after = Math.floor(Date.UTC(targetYear, 0, 1) / 1000) - 86400;
   // Epoch timestamp for Jan 1st of next year
-  const before = Math.floor(Date.UTC(targetYear + 1, 0, 1) / 1000);
+  const before = Math.floor(Date.UTC(targetYear + 1, 0, 1) / 1000) + 86400;
 
   while (true) {
     const response = await fetch(
@@ -82,9 +85,8 @@ export const fetchActivities = async (accessToken, year) => {
     activities = [...activities, ...data];
     page++;
     
-    // Safety break to prevent infinite loops if user has TONS of activities (e.g., > 1000)
-    // 20 pages * 200 = 4000 activities. Should be enough for most.
-    if (page > 20) break; 
+    if (data.length < perPage) break;
+    if (page > 20) throw new Error('Too many activities to load safely. Please try a different year.');
   }
 
   return activities;

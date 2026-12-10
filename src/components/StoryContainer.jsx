@@ -67,7 +67,7 @@ const StoryContainer = ({ data, onClose, playEntrySound }) => {
 
         // 6. HIGHLIGHTS & DISCOVERY
         ...(hasNewActivity ? [{ component: (props) => <NewActivitySlide data={data} {...props} />, duration: 6000 }] : []),
-        { component: (props) => <LocationSlide data={data} {...props} />, duration: 6000 },
+        ...(data.topLocation?.source === 'city' || (data.topLocation?.source === 'coords' && data.topLocation.name !== 'The Great Outdoors') ? [{ component: (props) => <LocationSlide data={data} {...props} />, duration: 6000 }] : []),
 
         // 7. FUN & GAMES
         { component: (props) => <FunStatsSlide data={data} {...props} />, duration: 8000 }, // Songs/Movies

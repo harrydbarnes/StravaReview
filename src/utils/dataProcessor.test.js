@@ -41,10 +41,34 @@ describe('dataProcessor', () => {
         const topMonths = result.topMonthsByDistance;
 
         // Should have December then January, sorted by distance
-        expect(topMonths).toHaveLength(3);
+        expect(topMonths).toHaveLength(2);
         expect(topMonths[0].month).toBe('December');
         expect(topMonths[1].month).toBe('January');
-        expect(topMonths[2].distance).toBe(0);
+    });
+
+    test('uses activity local time for the selected year and daily patterns', () => {
+        const activities = [
+            { type: 'Run', start_date: '2025-12-31T23:30:00Z', start_date_local: '2026-01-01T00:30:00Z', distance: 1000, moving_time: 300 },
+            { type: 'Run', start_date: '2026-12-31T23:30:00Z', start_date_local: '2027-01-01T00:30:00Z', distance: 1000, moving_time: 300 },
+        ];
+        const result = analyzeData(activities, 2026);
+        expect(result.totalActivities).toBe(1);
+        expect(result.charts.hourly[0]).toBe(1);
+        expect(result.monthlyStats[0].count).toBe(1);
+    });
+
+    test('rounds pace seconds without displaying 60 seconds', () => {
+        const result = analyzeData([{ type: 'Run', start_date: '2026-05-01T12:00:00Z', distance: 1000, moving_time: 359.6 }], 2026);
+        expect(result.averagePace.run).toBe('6:00/km');
+    });
+
+    test('ranks sports by activity count instead of mixing time and distance', () => {
+        const result = analyzeData([
+            { type: 'Yoga', start_date: '2026-05-01T12:00:00Z', moving_time: 1200 },
+            { type: 'Yoga', start_date: '2026-05-02T12:00:00Z', moving_time: 1200 },
+            { type: 'Ride', start_date: '2026-05-03T12:00:00Z', moving_time: 3600, distance: 50000 }
+        ], 2026);
+        expect(result.topSports[0].type).toBe('Yoga');
     });
 
     test('slowest activity is selected from top frequency sport only', () => {

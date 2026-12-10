@@ -39,6 +39,12 @@ jobs:
         
       - name: Build
         run: npm run build
+
+      - name: Test
+        run: npm test -- --runInBand
+
+      - name: Lint
+        run: npm run lint
         
       - name: Setup Pages
         uses: actions/configure-pages@v5

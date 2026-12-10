@@ -1,16 +1,20 @@
-# React + Vite
+# Strava Wrapped
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A free, mobile-friendly annual activity story built with React and Vite. Choose a year, connect your own Strava API application, or try the demo without an account.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```sh
+npm ci --legacy-peer-deps
+npm run dev
+```
 
-## React Compiler
+Run `npm test -- --runInBand`, `npm run lint`, and `npm run build` before deploying. The site is published to GitHub Pages by the deployment workflow.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Connecting to Strava
 
-## Expanding the ESLint configuration
+Create an application in [Strava API settings](https://www.strava.com/settings/api), set its authorisation callback domain to the hostname of this site, and enter its client ID and secret. Strava may restrict a new application to its owner's account. The site requests access to activities, including private activities, to build the review.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The credentials are held in the browser's session storage during the authorisation redirect; the secret is removed after the callback. Activity data is processed in the browser. Optional place-name lookup sends an approximate activity location to OpenStreetMap when selected. Treat your client secret as a password and only enter it on a site you trust. Values built into a static site's `VITE_` environment variables are public and must not contain a shared client secret.
+
+The year is based on each activity's local start date. The current year's story is a year-so-far snapshot. Some figures, including calories and marathon-pace comparisons, are estimates and should not be treated as training or medical advice.

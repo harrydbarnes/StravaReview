@@ -267,7 +267,7 @@ const formatTo12Hour = (hour, minute) => {
     return `${displayHour}:${displayMin} ${suffix}`;
 };
 
-export const analyzeData = (allActivities, year = 2025) => {
+export const analyzeData = (allActivities, year = new Date().getFullYear()) => {
   if (!allActivities || allActivities.length === 0) return null;
 
   // Filter for the given year
@@ -276,13 +276,14 @@ export const analyzeData = (allActivities, year = 2025) => {
   const activities = allActivities.filter(a => {
       // Fast-path for the common ISO date string format "YYYY-MM-..."
       // ⚡ Bolt Optimization: Check for ISO format characteristic (hyphen at index 4) before using startsWith
-      if (typeof a.start_date === 'string' && a.start_date.charAt(4) === '-') {
+      const activityDate = a.start_date_local || a.start_date;
+      if (typeof activityDate === 'string' && activityDate.charAt(4) === '-') {
           // Check for UTC string match (e.g. "2025-")
           // This aligns with "standardize on UTC" directive.
-          return a.start_date.startsWith(yearPrefix);
+          return activityDate.startsWith(yearPrefix);
       }
       // Fallback for non-string dates or other string formats to ensure correctness
-      const d = new Date(a.start_date);
+      const d = new Date(activityDate);
       return d.getUTCFullYear() === year;
   });
 
@@ -336,19 +337,20 @@ export const analyzeData = (allActivities, year = 2025) => {
   for (const act of activities) {
       const dist = act.distance || 0;
       const time = act.moving_time || 0;
+      const activityDate = act.start_date_local || act.start_date;
 
       // ⚡ Bolt Optimization: Avoid new Date() where possible by using Integer Math
       // Check for ISO format characteristic (hyphen at index 4 and 7) for safety
-      const isIsoString = typeof act.start_date === 'string' &&
-                          act.start_date.length >= 10 &&
-                          act.start_date.charAt(4) === '-' &&
-                          act.start_date.charAt(7) === '-';
+      const isIsoString = typeof activityDate === 'string' &&
+                          activityDate.length >= 10 &&
+                          activityDate.charAt(4) === '-' &&
+                          activityDate.charAt(7) === '-';
 
       let dateInt, monthIndex, hour, minute, dayIndex, yearInt, monthInt, dayInt;
       let dateObj = null; // Lazy init
 
       // Try fast path first
-      let parsed = isIsoString ? parseIsoDateTimeInts(act.start_date) : null;
+      let parsed = isIsoString ? parseIsoDateTimeInts(activityDate) : null;
 
       if (parsed) {
           // Fast Path: Integers parsed successfully
@@ -365,7 +367,7 @@ export const analyzeData = (allActivities, year = 2025) => {
           dayIndex = getDayOfWeekInt(yearInt, monthInt, dayInt);
       } else {
           // Fallback Path: Use Date object
-          dateObj = new Date(act.start_date);
+          dateObj = new Date(activityDate);
           if (isNaN(dateObj.getTime())) continue;
 
           // ⚡ Bolt Optimization: Construct packed integer from Date methods
@@ -466,7 +468,7 @@ export const analyzeData = (allActivities, year = 2025) => {
       if (!activityTypes[type]) {
           // ⚡ Bolt Optimization: Store firstDate as a string to avoid repeated Date -> String conversions
           // We prioritize raw strings if available (isIsoString) to avoid Date instantiation entirely
-          const initialDateString = isIsoString ? act.start_date : dateObj.toISOString();
+          const initialDateString = isIsoString ? activityDate : dateObj.toISOString();
           activityTypes[type] = {
               count: 0,
               distance: 0,
@@ -501,7 +503,7 @@ export const analyzeData = (allActivities, year = 2025) => {
       const currentFirstDateString = activityTypes[type].firstDate;
 
       // Use original full ISO string for comparison (preserves time precision)
-      const actFullIso = isIsoString ? act.start_date : dateObj.toISOString();
+      const actFullIso = isIsoString ? activityDate : dateObj.toISOString();
 
       if (actFullIso < currentFirstDateString) {
           activityTypes[type].firstDate = actFullIso;
@@ -569,7 +571,7 @@ export const analyzeData = (allActivities, year = 2025) => {
               ? `${Math.round(sport.distance / 1000)} km`
               : `${Math.round(sport.time / 3600)} hrs`
       }))
-      .sort((a, b) => b.metric - a.metric)
+      .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
   // Post-Processing: Find Slowest Activity (Biggest % Drop within same sport, restricted to Top 1 Sport)
@@ -638,6 +640,7 @@ export const analyzeData = (allActivities, year = 2025) => {
   }));
 
   const topMonthsByDistance = [...monthlyStats]
+    .filter(month => month.count > 0)
     .sort((a, b) => b.distance - a.distance)
     .slice(0, 3);
 
@@ -691,7 +694,7 @@ if (!/^(GMT|UTC|UCT|Etc|Pacific|Central|Mountain|Eastern)/i.test(potentialLoc)) 
   // Fun Stats
   const totalHours = Math.round(totalTime / 3600);
   const hoursInYear = getHoursInYear(year);
-  const percentTimeMoving = (totalHours / hoursInYear) * 100;
+  const percentTimeMoving = (totalTime / 3600 / hoursInYear) * 100;
 
   // Select random comparisons
   const song = SONGS[Math.floor(Math.random() * SONGS.length)];
@@ -713,8 +716,9 @@ if (!/^(GMT|UTC|UCT|Etc|Pacific|Central|Mountain|Eastern)/i.test(potentialLoc)) 
   if (runStats.distance > 0 && runStats.time > 0) {
       // min/km = (time_in_min) / (dist_in_km)
       const paceVal = (runStats.time / 60) / (runStats.distance / 1000);
-      const pMin = Math.floor(paceVal);
-      const pSec = Math.round((paceVal - pMin) * 60);
+      const paceSeconds = Math.round(paceVal * 60);
+      const pMin = Math.floor(paceSeconds / 60);
+      const pSec = paceSeconds % 60;
       avgRunPace = `${pMin}:${pSec.toString().padStart(2, '0')}/km`;
 
       // Marathon Prediction

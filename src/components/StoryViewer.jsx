@@ -382,7 +382,8 @@ const StoryViewer = ({ slides, onClose }) => {
 
   useEffect(() => {
     if (currentIndex === 0 && hasStarted) {
-        resetPauseHintTimer();
+        // Schedule the hint after the slide becomes active.
+        pauseHintTimerRef.current = setTimeout(resetPauseHintTimer, 0);
     }
     return () => {
         if (pauseHintTimerRef.current) clearTimeout(pauseHintTimerRef.current);

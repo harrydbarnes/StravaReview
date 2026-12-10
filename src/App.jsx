@@ -11,10 +11,18 @@ const HowToSetup = React.lazy(() => import('./components/HowToSetup'));
 
 const STORAGE_KEY_CLIENT_ID = 'strava_client_id';
 const STORAGE_KEY_CLIENT_SECRET = 'strava_client_secret';
+const STORAGE_KEY_YEAR = 'strava_review_year';
+const STORAGE_KEY_STATE = 'strava_oauth_state';
+const STORAGE_KEY_LOCATION = 'strava_review_location';
 const INITIAL_AUDIO_VOLUME = 0.5;
 
 function App() {
-  const targetYear = new Date().getFullYear() - 1;
+  const currentYear = new Date().getFullYear();
+  const [targetYear, setTargetYear] = useState(() => {
+    const savedYear = Number(sessionStorage.getItem(STORAGE_KEY_YEAR));
+    return savedYear >= 2009 && savedYear <= new Date().getFullYear() ? savedYear : new Date().getFullYear();
+  });
+  const [showLocation, setShowLocation] = useState(() => sessionStorage.getItem(STORAGE_KEY_LOCATION) === 'true');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState('');
@@ -116,12 +124,39 @@ function App() {
     const handleAuth = async () => {
         const params = new URLSearchParams(window.location.search);
         const code = params.get('code');
+        const authError = params.get('error');
         
         // Retrieve creds from storage if we were redirecting back
         const storedClientId = sessionStorage.getItem(STORAGE_KEY_CLIENT_ID);
         const storedClientSecret = sessionStorage.getItem(STORAGE_KEY_CLIENT_SECRET);
+        const expectedState = sessionStorage.getItem(STORAGE_KEY_STATE);
+        const returnedState = params.get('state');
+
+        if (authError || code) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        if (authError) {
+            setError('Strava authorisation was cancelled. Please try again when you are ready.');
+            sessionStorage.removeItem(STORAGE_KEY_STATE);
+            sessionStorage.removeItem(STORAGE_KEY_CLIENT_SECRET);
+            return;
+        }
+        if (code && (!storedClientId || !storedClientSecret || !expectedState || returnedState !== expectedState)) {
+            sessionStorage.removeItem(STORAGE_KEY_STATE);
+            sessionStorage.removeItem(STORAGE_KEY_CLIENT_SECRET);
+            setError('Your connection session expired or could not be verified. Please connect again.');
+            return;
+        }
+        if (code && params.get('scope') && !params.get('scope').split(',').includes('activity:read_all')) {
+            sessionStorage.removeItem(STORAGE_KEY_STATE);
+            sessionStorage.removeItem(STORAGE_KEY_CLIENT_SECRET);
+            setError('Activity access is needed to build your review. Please connect again and allow access.');
+            return;
+        }
         
         if (code && storedClientId && storedClientSecret) {
+            sessionStorage.removeItem(STORAGE_KEY_STATE);
+            sessionStorage.removeItem(STORAGE_KEY_CLIENT_SECRET);
             // Trigger entry sound immediately on valid auth redirection
             playEntrySound();
 
@@ -145,7 +180,7 @@ function App() {
                 
                 if (result) {
                     // Enrich with geocoded city if needed
-                    if (result.topLocation && result.topLocation.requiresGeocoding && result.topLocation.center) {
+                    if (showLocation && result.topLocation && result.topLocation.requiresGeocoding && result.topLocation.center) {
                         setLoadingStatus('Finding your playground...');
                         const cityName = await getCityFromCoords(result.topLocation.center[0], result.topLocation.center[1]);
                         if (cityName) {
@@ -164,15 +199,17 @@ function App() {
                 }
             } catch (err) {
                 console.error(err);
-                setError("Failed to connect to Strava. Please check your credentials and try again.");
+                setError(err.message === 'Rate limit exceeded. Please try again later.' || err.message.startsWith('Too many activities')
+                    ? err.message : 'Failed to connect to Strava. Please check your credentials and try again.');
             } finally {
+                fadeOutEntrySound();
                 setLoading(false);
             }
         }
     };
 
     handleAuth();
-  }, []);
+  }, [targetYear, showLocation]);
 
   const handleConnect = () => {
       if (!clientId || !clientSecret) {
@@ -183,10 +220,14 @@ function App() {
       // Save to session storage for retrieval after redirect
       sessionStorage.setItem(STORAGE_KEY_CLIENT_ID, clientId);
       sessionStorage.setItem(STORAGE_KEY_CLIENT_SECRET, clientSecret);
+      sessionStorage.setItem(STORAGE_KEY_YEAR, String(targetYear));
+      sessionStorage.setItem(STORAGE_KEY_LOCATION, String(showLocation));
+      const state = window.crypto.randomUUID();
+      sessionStorage.setItem(STORAGE_KEY_STATE, state);
       
       // Use current URL without query/hash params as redirect URI to support subdirectories
       const redirectUri = `${window.location.origin}${window.location.pathname}`;
-      window.location.href = getAuthUrl(clientId, redirectUri);
+      window.location.href = getAuthUrl(clientId, redirectUri, state);
   };
 
   const handleDemo = async () => {
@@ -205,7 +246,7 @@ function App() {
 
         if (result) {
             // Enrich with geocoded city if needed
-            if (result.topLocation && result.topLocation.requiresGeocoding && result.topLocation.center) {
+            if (showLocation && result.topLocation && result.topLocation.requiresGeocoding && result.topLocation.center) {
                 setLoadingStatus('Finding your playground...');
                 const cityName = await getCityFromCoords(result.topLocation.center[0], result.topLocation.center[1]);
                 if (cityName) {
@@ -232,6 +273,7 @@ function App() {
         console.error("Error generating demo data:", err);
         setError("Failed to generate demo data. Please try again.");
       } finally {
+        fadeOutEntrySound();
         setLoading(false);
       }
   };
@@ -245,9 +287,9 @@ function App() {
   );
 
   return (
-    <div className="h-[100dvh] w-full bg-black overflow-y-auto overscroll-none touch-none text-white relative">
+    <div className="h-[100dvh] w-full bg-black overflow-y-auto overscroll-none text-white relative">
       {!started ? (
-        <div className="w-full h-full flex flex-col items-center justify-center p-4 relative overflow-hidden">
+        <div className="w-full min-h-full flex flex-col items-center justify-center p-4 py-10 relative overflow-hidden">
             {/* Background accent */}
             <motion.div
                 animate={{
@@ -272,7 +314,7 @@ function App() {
             </h1>
 
             <p className="text-gray-400 mb-8 text-lg">
-                See your {targetYear} year in review. <br/> Connect your account to get started.
+                See your {targetYear} {targetYear === currentYear ? 'year so far' : 'year in review'}. <br/> Connect your account to get started.
             </p>
 
             {error && (
@@ -289,6 +331,12 @@ function App() {
                 </div>
             ) : (
                 <div className="w-full space-y-4">
+                    <div className="text-left">
+                        <label htmlFor="review-year" className="block text-xs uppercase font-bold text-gray-400 tracking-wider mb-2">Choose your year</label>
+                        <select id="review-year" value={targetYear} onChange={(e) => setTargetYear(Number(e.target.value))} className="w-full bg-zinc-900 border border-white/20 rounded-xl px-4 py-3 text-white">
+                            {Array.from({ length: currentYear - 2008 }, (_, i) => currentYear - i).map(year => <option key={year} value={year}>{year}{year === currentYear ? ' (so far)' : ''}</option>)}
+                        </select>
+                    </div>
                     {needsCreds && (
                         <div className="p-6 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-sm space-y-4 text-left">
                             <div className="space-y-3">
@@ -335,6 +383,11 @@ function App() {
                             </p>
                         </div>
                     )}
+
+                    <label className="flex items-start gap-3 text-left text-xs text-gray-400">
+                        <input type="checkbox" checked={showLocation} onChange={(e) => setShowLocation(e.target.checked)} className="mt-0.5 accent-brand-orange" />
+                        <span>Name my most active area. This sends an approximate activity location to OpenStreetMap for a place name.</span>
+                    </label>
 
                     <button
                         onClick={handleConnect}

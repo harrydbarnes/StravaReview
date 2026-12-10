@@ -336,7 +336,7 @@ export const FuelSlide = React.memo(function FuelSlide({ data, textColor }) {
                     animate={{ x: 0, opacity: 1 }}
                     transition={{ delay: DRAMATIC_DELAY }}
                 >
-                    Burned <span className="text-3xl font-black">{data.totalCalories.toLocaleString()}</span> Calories
+                    Estimated <span className="text-3xl font-black">{data.totalCalories.toLocaleString()}</span> calories
                 </motion.p>
                  <motion.p
                     initial={{ x: 50, opacity: 0 }}
@@ -397,7 +397,7 @@ export const PaceSlide = React.memo(function PaceSlide({ data, textColor }) {
                         transition={{ delay: DRAMATIC_DELAY + 0.5 }}
                         className="mt-4 p-6 bg-white/5 rounded-xl backdrop-blur-sm"
                     >
-                         <p className="text-sm font-bold uppercase opacity-70 mb-2">Predicted Marathon Time</p>
+                         <p className="text-sm font-bold uppercase opacity-70 mb-2">Marathon at your average pace</p>
                          <p className="text-3xl font-black mb-2">{data.averagePace.marathon.time}</p>
                          <motion.p
                             initial={{ opacity: 0 }}
@@ -405,7 +405,7 @@ export const PaceSlide = React.memo(function PaceSlide({ data, textColor }) {
                             transition={{ delay: DRAMATIC_DELAY + 1.5 }}
                             className="opacity-80 text-sm"
                          >
-                            That&apos;s <span className="font-bold text-brand-orange">{data.averagePace.marathon.percentSlower}%</span> slower than Mo Farah.
+                            A fun pace comparison, not a race prediction. {Math.abs(data.averagePace.marathon.percentSlower)}% {data.averagePace.marathon.percentSlower < 0 ? 'faster' : 'slower'} than Mo Farah&apos;s marathon time.
                          </motion.p>
                     </motion.div>
                 )}
@@ -721,7 +721,7 @@ export const KudosSlide = React.memo(function KudosSlide({ data, textColor }) {
 export const NewActivitySlide = React.memo(function NewActivitySlide({ data, textColor }) {
   return (
       <SlideContainer textColor={textColor} centerContent={true}>
-          <h2 className={HeaderClass}>You Tried Something New</h2>
+          <h2 className={HeaderClass}>A Sport You Explored</h2>
           <div className="flex-1 flex flex-col justify-start gap-8 w-full items-center pt-8 pb-24">
               <motion.div
                 initial={{ rotate: -10, scale: 0.8, opacity: 0 }}
@@ -731,7 +731,7 @@ export const NewActivitySlide = React.memo(function NewActivitySlide({ data, tex
               >
                   <div className="text-5xl md:text-7xl">🆕</div>
                   <div className="text-2xl md:text-4xl font-black uppercase">{data.newActivity.type}</div>
-                  <p className="opacity-80">Tried on {new Date(data.newActivity.firstDate).toLocaleDateString()}</p>
+                  <p className="opacity-80">First recorded this year on {new Date(data.newActivity.firstDate).toLocaleDateString()}</p>
 
                   {data.newActivity.id && (
                       <motion.a
@@ -1049,6 +1049,7 @@ export const TopSportsSlide = React.memo(function TopSportsSlide({ data, textCol
     return (
       <SlideContainer textColor={textColor}>
         <h2 className={HeaderClass}>Your Top Sports</h2>
+        <p className="text-sm opacity-70">Ranked by number of activities</p>
         <div className="flex-1 flex flex-col justify-center pb-20 pt-4 w-full items-center">
             <div className="w-full max-w-md space-y-2">
                 {data.topSports.map((sport, idx) => (

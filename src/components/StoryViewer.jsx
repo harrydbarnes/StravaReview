@@ -6,7 +6,7 @@ import PropTypes from 'prop-types';
 import ProgressBars from './ProgressBars';
 
 const themes = {
-  black: { bg: 'bg-black', backdrop: 'bg-zinc-900', text: 'text-white', accent: 'text-white', invalidTextColor: 'text-black' },
+  black: { bg: 'bg-[#111020]', backdrop: 'bg-[#1d1a31]', text: 'text-white', accent: 'text-white', invalidTextColor: 'text-black' },
   white: { bg: 'bg-white', backdrop: 'bg-gray-200', text: 'text-black', accent: 'text-black', invalidTextColor: 'text-white' },
   orange: { bg: 'bg-brand-orange', backdrop: 'bg-orange-800', text: 'text-white', accent: 'text-white', invalidTextColor: 'text-orange-500' },
 };
@@ -25,19 +25,8 @@ const TAP_ZONE_PREV_BOUNDARY = 0.25;
 const TAP_ZONE_NEXT_BOUNDARY = 0.75;
 const DEFAULT_SLIDE_DURATION_MS = 6000;
 
-const stopSourceNode = (sourceRef, name) => {
-    if (sourceRef.current) {
-        try {
-            sourceRef.current.stop();
-        } catch (e) {
-            if (e.name !== 'InvalidStateError') {
-                console.warn(`Error stopping ${name}:`, e);
-            }
-        }
-        sourceRef.current.disconnect();
-        sourceRef.current = null;
-    }
-};
+import useScore from '../hooks/useScore';
+import Track from './Track';
 
 // ⚡ Bolt Optimization: Memoize controls to prevent re-renders on every slide change (which only updates index)
 // Benchmark: Saves ~6-8 re-renders per slide transition (Desktop + Mobile controls)
@@ -135,7 +124,7 @@ Controls.propTypes = {
     compact: PropTypes.bool,
 };
 
-const StoryViewer = ({ slides, onClose }) => {
+const StoryViewer = ({ slides, onClose, onMix, extended }) => {
   const reducedMotion = useReducedMotion();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(() => !!reducedMotion);
@@ -153,169 +142,7 @@ const StoryViewer = ({ slides, onClose }) => {
   const elapsedOnSlideRef = useRef(0);
   const slideStartedAtRef = useRef(null);
 
-  // Web Audio API Refs
-  const audioCtxRef = useRef(null);
-  const loopBufferRef = useRef(null);
-  const cheerBufferRef = useRef(null);
-  const loopSourceRef = useRef(null);
-  const cheerSourceRef = useRef(null);
-  const loopGainNodeRef = useRef(null);
-  const cheerGainNodeRef = useRef(null);
-
-  // Ref to track if loop *should* be playing, to handle async resume race conditions
-  const shouldPlayLoopRef = useRef(false);
-
-  // Initialize Audio Context and Load Buffers
-  useEffect(() => {
-    let isMounted = true;
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioContext();
-    audioCtxRef.current = ctx;
-
-    // Create Gain Nodes
-    const loopGain = ctx.createGain();
-    loopGain.connect(ctx.destination);
-    loopGain.gain.value = 0.5;
-    loopGainNodeRef.current = loopGain;
-
-    const cheerGain = ctx.createGain();
-    cheerGain.connect(ctx.destination);
-    cheerGain.gain.value = 0.6;
-    cheerGainNodeRef.current = cheerGain;
-
-    const baseUrl = import.meta.env.BASE_URL;
-
-    const loadBuffer = async (url) => {
-        try {
-            const response = await fetch(url);
-            const arrayBuffer = await response.arrayBuffer();
-            if (isMounted) {
-                 return await ctx.decodeAudioData(arrayBuffer);
-            }
-            return null;
-        } catch (error) {
-            console.warn(`Failed to load audio from ${url}:`, error);
-            return null;
-        }
-    };
-
-    // Load assets
-    Promise.all([
-        loadBuffer(`${baseUrl}DrumLoop.mp3`),
-        loadBuffer(`${baseUrl}CrowdCheer.mp3`)
-    ]).then(([loopBuffer, cheerBuffer]) => {
-        if (isMounted) {
-            loopBufferRef.current = loopBuffer;
-            cheerBufferRef.current = cheerBuffer;
-        }
-    });
-
-    return () => {
-        isMounted = false;
-        if (ctx.state !== 'closed') {
-            ctx.close();
-        }
-    };
-  }, []);
-
-  // Helper: Play Loop (Gapless)
-  const playWebAudioLoop = useCallback(() => {
-      const ctx = audioCtxRef.current;
-      if (!ctx || !loopBufferRef.current || loopSourceRef.current) return;
-      if (!shouldPlayLoopRef.current) return;
-
-      const play = () => {
-          if (!shouldPlayLoopRef.current) return;
-
-          const src = ctx.createBufferSource();
-          src.buffer = loopBufferRef.current;
-          src.loop = true;
-          src.connect(loopGainNodeRef.current);
-          src.start(0);
-          loopSourceRef.current = src;
-      };
-
-      if (ctx.state === 'suspended') {
-          ctx.resume().then(() => {
-              if (shouldPlayLoopRef.current) play();
-          }).catch(e => console.warn("Audio Context resume failed", e));
-      } else {
-          play();
-      }
-  }, []);
-
-  // Helper: Stop Loop
-  const stopWebAudioLoop = useCallback(() => {
-      shouldPlayLoopRef.current = false;
-      stopSourceNode(loopSourceRef, 'audio loop');
-  }, []);
-
-  // Helper: Play Cheer
-  const playWebAudioCheer = useCallback(() => {
-      const ctx = audioCtxRef.current;
-      if (!ctx || !cheerBufferRef.current) return;
-
-      stopSourceNode(cheerSourceRef, 'existing cheer');
-
-      const src = ctx.createBufferSource();
-      src.buffer = cheerBufferRef.current;
-      src.loop = false;
-      src.connect(cheerGainNodeRef.current);
-      src.start(0);
-      cheerSourceRef.current = src;
-  }, []);
-
-  // Helper: Stop Cheer
-  const stopWebAudioCheer = useCallback(() => {
-      stopSourceNode(cheerSourceRef, 'cheer');
-  }, []);
-
-  // Handle Mute/Unmute
-  useEffect(() => {
-      if (loopGainNodeRef.current) {
-          loopGainNodeRef.current.gain.value = isMuted ? 0 : 0.5;
-      }
-      if (cheerGainNodeRef.current) {
-          cheerGainNodeRef.current.gain.value = isMuted ? 0 : 0.6;
-      }
-  }, [isMuted]);
-
-  // Audio Logic based on Slide Index
-  useEffect(() => {
-    const isLastSlide = currentIndex === slides.length - 1;
-
-    if (hasStarted) {
-        if (isLastSlide) {
-            stopWebAudioLoop();
-            if (!isMuted) {
-                playWebAudioCheer();
-            } else {
-                stopWebAudioCheer();
-            }
-        } else {
-            stopWebAudioCheer();
-            if (!isMuted) {
-                if (!shouldPlayLoopRef.current) {
-                    shouldPlayLoopRef.current = true;
-                    playWebAudioLoop();
-                }
-            } else {
-                stopWebAudioLoop();
-            }
-        }
-    } else {
-        stopWebAudioLoop();
-        stopWebAudioCheer();
-    }
-  }, [currentIndex, isMuted, slides.length, hasStarted, playWebAudioLoop, stopWebAudioLoop, playWebAudioCheer, stopWebAudioCheer]);
-
-  // Unmount cleanup ONLY
-  useEffect(() => {
-      return () => {
-          stopWebAudioLoop();
-          stopWebAudioCheer();
-      };
-  }, [stopWebAudioLoop, stopWebAudioCheer]);
+  const unlock = useScore(currentIndex, slides.length, hasStarted && !isPaused && !isMuted);
 
   const resetSlideTiming = useCallback(() => {
     elapsedOnSlideRef.current = 0;
@@ -373,10 +200,7 @@ const StoryViewer = ({ slides, onClose }) => {
   const togglePause = useCallback(() => setIsPaused(prev => !prev), []);
 
   const handleStartSequence = () => {
-      // Resume AudioContext if suspended (critical for iOS Safari)
-      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-          audioCtxRef.current.resume().catch(e => console.warn("Audio Context resume failed", e));
-      }
+      unlock();
       if (reducedMotion) {
           resetSlideTiming();
           setHasStarted(true);
@@ -447,7 +271,7 @@ const StoryViewer = ({ slides, onClose }) => {
     if (hasStarted && containerRef.current) {
       containerRef.current.focus({ preventScroll: true });
     }
-  }, [hasStarted]);
+  }, [hasStarted, currentIndex]);
 
   useEffect(() => {
     if (currentIndex === 0 && hasStarted) {
@@ -495,7 +319,7 @@ const StoryViewer = ({ slides, onClose }) => {
     >
       <main
         className="w-full h-full flex items-center justify-center gap-4"
-        aria-label="Strava Wrapped story"
+        aria-label="Split Tape story"
       >
         {hasStarted && (
           <button
@@ -553,74 +377,21 @@ const StoryViewer = ({ slides, onClose }) => {
                       exit: {
                           y: reducedMotion ? 0 : '-100%',
                           opacity: reducedMotion ? 0 : 1,
-                          transition: reducedMotion ? { duration: 0 } : { duration: 1.2, delay: 0.6, ease: "easeInOut" }
+                          transition: reducedMotion ? { duration: 0 } : { duration: 0.32, ease: "easeInOut" }
                       }
                   }}
-                  className="absolute inset-0 z-50 bg-black flex items-center justify-center flex-col text-center overflow-hidden"
+                  className="absolute inset-0 z-50 bg-[#111020] overflow-auto"
               >
-                  {/* Layer 1: Realistic Curtain Background */}
-                  <div
-                      className="absolute inset-0 z-0"
-                      style={{
-                          backgroundImage: `
-                              radial-gradient(circle at 50% 50%, rgba(0,0,0,0.2), rgba(0,0,0,0.8)),
-                              repeating-linear-gradient(90deg, #450a0a 0px, #450a0a 20px, #7f1d1d 40px, #450a0a 60px)
-                          `,
-                      }}
-                  />
-
-                  {/* Layer 2: The Spotlight */}
-                  <motion.div
-                      className="absolute w-[300px] h-[300px] rounded-full blur-md pointer-events-none z-10"
-                      variants={{
-                          idle: {
-                              y: ['10%', '-30%'],
-                              x: ['-55%', '-45%', '-55%'],
-                          },
-                          blinding: {
-                              x: '-50%',
-                              y: '-50%',
-                              scale: 30,
-                              opacity: 1,
-                              background: 'radial-gradient(circle, #FFFFFF 0%, #FFFFFF 100%)'
-                          }
-                      }}
-                      initial="idle"
-                      animate={reducedMotion ? { x: '-50%', y: '-50%' } : isStarting ? "blinding" : "idle"}
-                      transition={{
-                          idle: {
-                              y: { duration: 8, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" },
-                              x: { duration: 4, repeat: Infinity, ease: "easeInOut" }
-                          },
-                          blinding: { duration: 1.2, ease: "easeInOut" }
-                      }}
-                      style={{
-                          left: '50%',
-                          top: '50%',
-                          background: 'radial-gradient(circle, rgba(255, 241, 186, 0.4) 0%, rgba(255, 241, 186, 0.2) 55%, rgba(255, 241, 186, 0) 70%)'
-                      }}
-                  />
-
-                  {/* Layer 3: Content Container */}
-                  <motion.div
-                      className="relative z-20 p-8 flex flex-col items-center gap-10 md:gap-12"
-                      animate={{ opacity: isStarting ? 0 : 1 }}
-                      transition={{ duration: 0.3 }}
-                  >
-                      <h1 className="text-4xl md:text-6xl font-black text-white uppercase tracking-tight drop-shadow-2xl">
-                          LIFT THE CURTAIN ON YOUR YEAR
-                      </h1>
-                      <p className="text-white/80 text-lg font-medium max-w-xs leading-relaxed drop-shadow-lg">
-                          Turn up the volume, sit back, and enjoy the show
-                      </p>
-                      <button
-                          type="button"
-                          onClick={handleStartSequence}
-                          className="px-10 py-5 bg-white text-red-900 text-xl font-black uppercase tracking-widest rounded-full hover:scale-105 active:scale-95 transition-transform shadow-2xl shadow-red-900/50"
-                      >
-                          Start the Show
-                      </button>
-                  </motion.div>
+                  <div className="needle" data-starting={isStarting}>
+                    <button onClick={onClose} className="self-end p-2" aria-label="Return to setup">× Close</button>
+                    <small>SPLIT TAPE  /  {slides.length} TRACKS</small>
+                    <Track turn={-12}/>
+                    <h1>Ready to<br/>press play?</h1>
+                    <p>Tap the edges to skip or the centre for controls.</p>
+                    <button className="sample" disabled={isStarting} onClick={handleStartSequence}>Start the Show ▶</button>
+                    <button className="py-3" onClick={() => setIsMuted(!isMuted)}>Sound {isMuted ? 'off' : 'on'}</button>
+                    {onMix && <button className="underline py-2" onClick={onMix}>{extended ? 'Switch to highlights' : 'Play the extended mix'}</button>}
+                  </div>
               </motion.div>
           )}
           </AnimatePresence>
@@ -692,7 +463,7 @@ const StoryViewer = ({ slides, onClose }) => {
           {/* Large Pause/Resume Button (All slides except last) */}
           {currentIndex < slides.length - 1 && (
             <div className="absolute inset-0 pointer-events-none z-40 flex flex-col justify-end">
-              <div className="pb-safe md:pb-12 flex justify-center pointer-events-auto relative">
+              <div className="pb-safe flex justify-center pointer-events-auto relative">
                    {/* Pointer-only trigger zone to bring back auto-hidden pause button */}
                    <div
                       aria-hidden="true"
@@ -716,7 +487,7 @@ const StoryViewer = ({ slides, onClose }) => {
                       }}
                       aria-pressed={isPaused}
                       className={clsx(
-                          "mb-8 px-10 py-3.5 min-h-12 rounded-full font-bold text-lg flex items-center gap-3 backdrop-blur-md shadow-lg transition-all active:scale-95 relative z-20",
+                          "mb-3 px-6 py-3.5 min-h-12 rounded-full font-bold text-lg flex items-center gap-3 backdrop-blur-md shadow-lg transition-all active:scale-95 relative z-20",
                            theme === 'white' ? 'bg-black/10 text-black hover:bg-black/20' : 'bg-white/20 text-white hover:bg-white/30'
                       )}
                    >
@@ -743,6 +514,7 @@ const StoryViewer = ({ slides, onClose }) => {
                     className="w-full h-full"
                   >
                     <SlideComponent
+                      onInspect={() => setIsPaused(true)}
                       isActive={true}
                       theme={themes[theme]}
                       textColor={textColor}
@@ -773,6 +545,7 @@ const StoryViewer = ({ slides, onClose }) => {
 };
 
 StoryViewer.propTypes = {
+  onMix: PropTypes.func, extended: PropTypes.bool,
     slides: PropTypes.arrayOf(PropTypes.oneOfType([
         PropTypes.func,
         PropTypes.shape({

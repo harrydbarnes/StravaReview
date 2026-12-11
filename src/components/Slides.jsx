@@ -1,3 +1,4 @@
+import Track from './Track';
 import React from 'react';
 import clsx from 'clsx';
 import { motion, animate, useReducedMotion } from 'framer-motion';
@@ -6,14 +7,14 @@ import ShareDialog from './ShareDialog';
 
 const LARGE_TEXT_LENGTH_THRESHOLD = 8;
 const MEDIUM_TEXT_LENGTH_THRESHOLD = 6;
-export const DRAMATIC_DELAY = 3;
-export const STAGGER_DELAY = 1.5;
+export const DRAMATIC_DELAY = 1;
+export const STAGGER_DELAY = 0.65;
 const INTRO_DELAY = 0.8;
 const T_REX_SPEED_MPH = 18;
 
 // Animation Constants for Summary Slide
-const COUNTUP_DURATION = 2.5;
-const COUNTUP_DELAYS = [0.5, 1.0, 1.5, 2.0];
+const COUNTUP_DURATION = 1.2;
+const COUNTUP_DELAYS = [0, 0.15, 0.3, 0.45];
 const COUNTUP_ANIMATION_END = Math.max(...COUNTUP_DELAYS) + COUNTUP_DURATION;
 const VIBE_STAGGER_DELAY = 0.5;
 const USERNAME_STAMP_DELAY = 0.5;
@@ -925,10 +926,11 @@ export const SummarySlide = React.memo(function SummarySlide({ data, theme, text
         <div className="w-full min-h-full flex flex-col px-6 pt-[calc(6.25rem+env(safe-area-inset-top))] pb-safe md:pt-20 items-center justify-between text-center">
             <div className={clsx("flex-1 w-full flex flex-col items-center justify-center", textColor)}>
                 <div className={clsx("w-full flex flex-col items-center justify-center p-5 md:p-6 rounded-2xl relative", theme.bg, textColor)}>
-                    <h2 className="text-4xl md:text-6xl font-black mb-3 tracking-tighter">
-                        STRAVA <br/> <span className={theme.bg === 'bg-brand-orange' ? "text-zinc-950" : "text-brand-orange"}>WRAPPED</span>
+                    <h2 className="text-4xl font-black mb-3 tracking-tighter">
+                        SPLIT  <span className={theme.bg === 'bg-brand-orange' ? "text-zinc-950" : "text-brand-orange"}>TAPE</span>
                     </h2>
-                    <h3 className="text-xl md:text-2xl font-bold mb-5 uppercase opacity-85">{data.year} Grand Total</h3>
+                    <div className="w-28 mb-2"><Track/></div>
+                    <h3 className="text-xl md:text-2xl font-bold mb-5 uppercase opacity-85">{data.year} Mix</h3>
 
                     <div className="grid grid-cols-2 gap-5 w-full max-w-lg mb-4">
                         <CountUp value={data.totalActivities} label="Activities" delay={COUNTUP_DELAYS[0]} />

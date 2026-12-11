@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-orange: #fc4c02;
+  --color-brand-purple: #7A03FC;
+  --color-brand-gold: #FFD700;
+  --font-sans: 'Inter', system-ui, sans-serif;
+}
+
+:root {
+  --color-red-900: theme('colors.red.900');
+  --color-red-950: theme('colors.red.950');
+}
+
+.setup-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.setup-dialog::backdrop {
+  background: rgb(0 0 0 / 80%);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+:where(button, input, select, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #18181b;
+}
+
+@layer utilities {
+  .font-marker {
+    font-family: 'Permanent Marker', cursive;
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+.version-picker {
+  position:relative;
+  z-index:1;
+  display:flex;
+  padding:4px;
+  margin-bottom:26px;
+  border:1px solid #ffffff36;
+  border-radius:32px;
+  background:#ffffff0d;
+  color:white;
+  font-size:14px;
+  font-weight:700;
+}
+.version-picker a {padding:12px 15px;border-radius:26px}
+.version-picker a:hover {text-decoration:underline}
+.version-picker [aria-current] {background:#ff814c;color:#111020}

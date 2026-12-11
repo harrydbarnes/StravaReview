@@ -1,4 +1,6 @@
-# Strava Wrapped
+# Split Tape · Strava Review V3
+
+The main address opens V3. The version picker also links to the original V2 at `/StravaReview/v2/`, preserved from commit `5943608` with a return link. Both builds use the same dependencies. Use `npm run build` followed by `npm run preview` to test switching between versions.
 
 A free, mobile-friendly annual activity story built with React and Vite. Choose a year, connect your own Strava API application, or try the demo without an account.
 

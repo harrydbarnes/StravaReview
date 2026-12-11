@@ -1,11 +1,11 @@
 {
   "name": "strava-wrapped",
   "private": true,
-  "version": "0.0.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build v2 --config vite.config.js --base=/StravaReview/v2/ --outDir=../dist/v2 --emptyOutDir",
     "test": "jest",
     "lint": "eslint .",
     "preview": "vite preview"

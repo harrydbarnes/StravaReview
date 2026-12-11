@@ -715,6 +715,7 @@ export const analyzeData = (allActivities, year = new Date().getFullYear(), opti
       month,
       monthIndex: idx,
       distance: months[idx].distance,
+      time: months[idx].time,
       count: months[idx].count,
       activeDays: months[idx].activeDays.size,
   }));

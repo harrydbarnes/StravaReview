@@ -47,3 +47,114 @@
     scrollbar-width: none;
   }
 }
+
+.sleeve, .needle, .mix {
+  --ink: #111020;
+  --lime: #cbff54;
+  --violet: #ad9aff;
+  --tangerine: #ff7452;
+  --pop: var(--lime);
+}
+.sleeve {
+  width: min(100%, 1040px);
+  display:grid;
+  grid-template-columns: 1.22fr 1fr;
+  gap: 8%;
+  align-items:center;
+}
+.sleeve header {position:relative; padding:2rem 0}
+.sleeve section {display:grid; gap:1.2rem}
+.sleeve small, .needle small, .mix small {
+  display:block;
+  font: bold 12px/1.5 monospace;
+  letter-spacing:.11em;
+  text-transform:uppercase;
+  color:var(--pop);
+}
+.sleeve h1, .needle h1, .mix h2, .mix strong {
+  font-weight:900;
+  line-height:.88;
+  letter-spacing:-.075em;
+  overflow-wrap:anywhere;
+}
+.sleeve h1 {font-size:clamp(86px,13vw,154px); margin:24px 0; transform:skew(-7deg);padding-left:8px}
+.sleeve h1 span:last-child {color:var(--lime)}
+.track {width:100%; overflow:visible; pointer-events:none}
+.sleeve .track {margin:0 0 2rem}
+.sleeve header p {max-width:24ch; font-size:1.4rem; line-height:1.25}
+.sample {
+  background:var(--lime);
+  color:var(--ink);
+  border-radius:30px;
+  padding:16px 24px;
+  font-weight:850;
+  width:100%;
+  transition:background .2s;
+}
+.sample span {float:right}
+.sample:hover {background:white}
+.sleeve section .bg-brand-orange {background:var(--tangerine);color:var(--ink)}
+.needle, .mix {
+  min-height:100%;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  padding:105px 7% 92px;
+  gap:clamp(14px,3vh,26px);
+}
+.needle {text-align:center;color:white;padding:28px;gap:14px}
+.needle h1, .mix h2 {font-size:clamp(44px,7vh,64px)}
+.needle .track {margin:14px auto;max-width:300px}
+.needle[data-starting=true] .track {transform:rotate(180deg);transition:transform 1.5s cubic-bezier(.6,0,.2,1)}
+.mix[data-tone="2"] {--pop:var(--violet)}
+.mix[data-tone="0"] {--pop:var(--tangerine)}
+.bg-white .mix {--pop:#5125b6}
+.bg-brand-orange .mix {--pop:#141024}
+.mix p, .needle p {font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.mix strong {font-size:clamp(40px,6vh,54px); color:var(--pop)}
+.mix .track {width:94%;margin:6px auto}
+.spool {height:58px;background:repeating-linear-gradient(105deg,var(--pop) 0 6px,transparent 6px 12px)}
+.mix li {display:grid;grid-template-columns:1fr auto;justify-content:space-between;gap:5px;margin-bottom:12px;overflow-wrap:anywhere}
+.mix li i {grid-column:1 / -1;height:6px;background:var(--pop);margin-right:auto}
+.mix li b {margin-left:auto}
+.mix li span {min-width:52%}
+.week, .lenses, .levels {display:flex;gap:4px}
+.week {display:grid;grid-template-columns:repeat(4,1fr)}
+.week button, .lenses button {flex:1;border:1px solid currentColor;border-radius:12px;min-height:44px;padding:5px 1px;font-size:13px}
+.week b {display:block;font-size:22px}
+.week [aria-pressed=true] {outline:2px solid currentColor;outline-offset:1px}
+.week [data-best=true], .lenses [aria-pressed=true] {background:var(--pop);color:var(--ink);border-color:transparent}
+.bg-white .mix button[aria-pressed=true], .bg-white .week [data-best=true], .bg-brand-orange .mix button[aria-pressed=true], .bg-brand-orange .week [data-best=true] {color:white}
+.levels {height:clamp(115px,22vh,210px);gap:0}
+.levels button {display:flex;flex-direction:column;justify-content:end;align-items:center;flex:1;font: bold 13px monospace;gap:8px}
+.levels i {width:80%;background:currentColor;min-height:2px;border-radius:20px}
+.levels [aria-pressed=true] i {background:var(--pop)}
+@media (prefers-reduced-motion:no-preference) {
+  .levels i {transition:height .35s}
+  .mix .track, .mix .spool {animation:wind .65s ease-out}
+  @keyframes wind {from {clip-path:inset(-50% 110% -50% -10%)} to {clip-path:inset(-50% -10%)}}
+}
+@media(max-width:767px) {
+  .sleeve {display:block;max-width:430px}
+  .sleeve header {padding:0 0 26px}
+  .sleeve .track {width:52%;position:absolute;right:0;top:30%;transform:rotate(-20deg)}
+  .sleeve header p {font-size:18px}
+  .sleeve h1 {font-size:min(18vw,84px);white-space:nowrap}
+}
+
+.version-picker {
+  position:relative;
+  z-index:1;
+  display:flex;
+  padding:4px;
+  margin-bottom:26px;
+  border:1px solid #ffffff36;
+  border-radius:32px;
+  background:#ffffff0d;
+  color:white;
+  font-size:14px;
+  font-weight:700;
+}
+.version-picker a {padding:12px 15px;border-radius:26px}
+.version-picker a:hover {text-decoration:underline}
+.version-picker [aria-current] {background:#cbff54;color:#111020}

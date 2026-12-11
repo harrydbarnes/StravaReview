@@ -81,7 +81,7 @@ describe('App', () => {
     const heading = screen.getByRole('heading', { level: 1 });
     expect(heading).toBeInTheDocument();
     expect(heading).toHaveTextContent(/STRAVA/i);
-    expect(heading).toHaveTextContent(/WRAPPED/i);
+    expect(heading).toHaveTextContent(/Split.*Tape/i);
 
     const connectButton = screen.getByRole('button', { name: /Connect with Strava/i });
     expect(connectButton).toBeInTheDocument();

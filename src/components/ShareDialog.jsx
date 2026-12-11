@@ -8,14 +8,14 @@ const SHARE_THEMES = {
   midnight: {
     id: 'midnight',
     label: 'Midnight',
-    swatch: '#09090b',
-    bg: '#09090b',
+    swatch: '#111020',
+    bg: '#111020',
     surface: 'rgba(255, 255, 255, 0.08)',
     border: 'rgba(255, 255, 255, 0.14)',
     text: '#ffffff',
     muted: 'rgba(255, 255, 255, 0.72)',
-    accent: '#fc4c02',
-    accentText: '#ffffff',
+    accent: '#cbff54',
+    accentText: "#111020",
   },
   blaze: {
     id: 'blaze',
@@ -131,9 +131,9 @@ const ShareCard = ({ data, traits, format, themeKey, options }) => {
         </div>
 
         <h3 className={clsx('font-black tracking-tighter leading-none', isStory ? 'text-6xl mb-3' : 'text-5xl mb-2')}>
-          STRAVA{' '}
+          SPLIT{' '}
           <span style={{ color: t.id === 'blaze' ? '#18181b' : t.accent }}>
-            WRAPPED
+            TAPE
           </span>
         </h3>
         <p style={{ color: t.muted }} className="text-sm font-semibold uppercase tracking-[0.2em]">
@@ -309,7 +309,7 @@ const ShareDialog = ({ isOpen, onClose, data, traits, storyThemeBg }) => {
   };
 
   const triggerDownload = async (dataUrl) => {
-    const filename = `strava-wrapped-${data.year}-${format}.png`;
+    const filename = `split-tape-${data.year}-${format}.png`;
     try {
       const blob = await (await fetch(dataUrl)).blob();
       const blobUrl = URL.createObjectURL(blob);
@@ -355,12 +355,12 @@ const ShareDialog = ({ isOpen, onClose, data, traits, storyThemeBg }) => {
     try {
       const dataUrl = await renderPngDataUrl();
       const blob = await (await fetch(dataUrl)).blob();
-      const filename = `strava-wrapped-${data.year}-${format}.png`;
+      const filename = `split-tape-${data.year}-${format}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
-          title: `My ${data.year} Strava Wrapped`,
+          title: `My ${data.year} Split Tape`,
           text: `Check out my ${data.year} year in activity!`,
           files: [file],
         });

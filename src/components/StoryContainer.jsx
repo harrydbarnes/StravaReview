@@ -1,9 +1,9 @@
+import { mixTracks } from './mixTracks';
 import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import StoryViewer from './StoryViewer';
 import { vibeTraits } from '../utils/dataProcessor';
 import {
-    IntroSlide,
     PercentSlide,
     ElevationSlide,
     FuelSlide,
@@ -31,14 +31,15 @@ import {
 
 // Calculate slide duration logic
 const getListDuration = (count) => {
-    // DRAMATIC_DELAY (3s) + (count-1)*STAGGER_DELAY (1.5s) + animation buffer (0.5s) + 2s dwell
+    // Leave two seconds to read the final item.
     if (!count) return 6000;
     const animationEnd = (DRAMATIC_DELAY + (count * STAGGER_DELAY));
     return (animationEnd + 2) * 1000;
 };
 
-const StoryContainer = ({ data, onClose, playEntrySound }) => {
+const StoryContainer = ({ data, onClose }) => {
 
+  const [extended,setExtended] = React.useState(false);
   const slides = useMemo(() => {
       if (!data) return [];
 
@@ -51,9 +52,7 @@ const StoryContainer = ({ data, onClose, playEntrySound }) => {
       ));
       const hasYearOverYear = !!data.yearOverYear;
 
-      return [
-        // 1. THE OPENER
-        { id: 'intro', label: 'Your Year in Activity', component: (props) => <IntroSlide data={data} {...props} />, duration: 5000 },
+      const catalogue = [
 
         // 2. THE BIG PICTURE (Time & Elevation)
         { id: 'percent', label: 'Life in Motion', component: (props) => <PercentSlide data={data} {...props} />, duration: 8000 },
@@ -92,13 +91,15 @@ const StoryContainer = ({ data, onClose, playEntrySound }) => {
         { id: 'vibe', label: 'Vibe Check', component: (props) => <VibeSlide data={data} traits={vibeTraits} {...props} />, duration: 7000 },
         { id: 'summary', label: 'Summary Card', component: (props) => <SummarySlide data={data} traits={vibeTraits} {...props} />, duration: 10000 }
       ];
-  }, [data]);
+      const extras = extended ? catalogue : catalogue.filter(s => ['year-over-year','location','spotlight','vibe','summary'].includes(s.id));
+      return [...mixTracks(data), ...extras];
+  }, [data, extended]);
 
   return (
       <StoryViewer
           slides={slides}
           onClose={onClose}
-          playEntrySound={playEntrySound}
+          extended={extended} onMix={() => setExtended(v => !v)}
       />
   );
 };
@@ -106,7 +107,6 @@ const StoryContainer = ({ data, onClose, playEntrySound }) => {
 StoryContainer.propTypes = {
     data: PropTypes.object,
     onClose: PropTypes.func,
-    playEntrySound: PropTypes.func,
 };
 
 export default StoryContainer;

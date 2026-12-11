@@ -1,9 +1,9 @@
 import React from 'react';
 import clsx from 'clsx';
-import { motion, animate } from 'framer-motion';
+import { motion, animate, useReducedMotion } from 'framer-motion';
 import { DEFAULT_VIBE, OLYMPIC_RUN_LAP_METERS, OLYMPIC_VELODROME_METERS } from '../utils/dataProcessor';
+import ShareDialog from './ShareDialog';
 
-const MIN_STREAK_FOR_DISPLAY = 5;
 const LARGE_TEXT_LENGTH_THRESHOLD = 8;
 const MEDIUM_TEXT_LENGTH_THRESHOLD = 6;
 export const DRAMATIC_DELAY = 3;
@@ -20,12 +20,21 @@ const USERNAME_STAMP_DELAY = 0.5;
 
 const CountUp = ({ value, label, delay = 0 }) => {
     const ref = React.useRef(null);
+    const reducedMotion = useReducedMotion();
     const numericValue = typeof value === 'string'
         ? parseFloat((value || "0").replace(/,/g, ''))
         : (value || 0);
     const isInt = Number.isInteger(numericValue);
 
+    const finalString = isInt
+        ? Math.round(numericValue).toLocaleString()
+        : numericValue.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
     React.useEffect(() => {
+        if (reducedMotion) {
+            if (ref.current) ref.current.textContent = finalString;
+            return undefined;
+        }
         const controls = animate(0, numericValue, {
             duration: COUNTUP_DURATION,
             delay: delay,
@@ -39,17 +48,10 @@ const CountUp = ({ value, label, delay = 0 }) => {
             }
         });
         return controls.stop;
-    }, [numericValue, delay, isInt]);
+    }, [numericValue, delay, isInt, reducedMotion, finalString]);
 
-    // Calculate length of the final formatted string to adjust font size
-    const finalString = isInt
-        ? Math.round(numericValue).toLocaleString()
-        : numericValue.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const length = finalString.length;
 
-    // Default size: text-4xl md:text-6xl
-    // If length > LARGE_TEXT_LENGTH_THRESHOLD, reduce further
-    // If length > MEDIUM_TEXT_LENGTH_THRESHOLD (e.g. 1,000.0 or 100,000), reduce size
     let fontSizeClass = "text-4xl md:text-6xl";
     if (length > LARGE_TEXT_LENGTH_THRESHOLD) {
         fontSizeClass = "text-2xl md:text-4xl";
@@ -60,14 +62,14 @@ const CountUp = ({ value, label, delay = 0 }) => {
     return (
         <div className="text-center">
             <motion.div
-                initial={{ opacity: 0, y: 20 }}
+                initial={reducedMotion ? false : { opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: delay, duration: 0.5 }}
+                transition={{ delay: reducedMotion ? 0 : delay, duration: reducedMotion ? 0 : 0.5 }}
             >
-                <p className={clsx("font-black", fontSizeClass)}>
-                    <span ref={ref}>0</span>
+                <p className={clsx("font-black tabular-nums", fontSizeClass)}>
+                    <span ref={ref}>{reducedMotion ? finalString : '0'}</span>
                 </p>
-                <p className="text-sm md:text-base uppercase tracking-widest opacity-75">{label}</p>
+                <p className="text-sm md:text-base uppercase tracking-widest opacity-80">{label}</p>
             </motion.div>
         </div>
     );
@@ -75,11 +77,11 @@ const CountUp = ({ value, label, delay = 0 }) => {
 
 export const SlideContainer = ({ children, textColor, className, smallPadding = false, largePadding = false, centerContent = false }) => (
   <div className={clsx(
-      "w-full h-full flex flex-col px-6 pb-safe items-center text-center",
-      smallPadding ? "pt-[calc(5rem+env(safe-area-inset-top))] md:pt-24" : largePadding ? "pt-[calc(6rem+env(safe-area-inset-top))] md:pt-32" : "pt-[calc(6rem+env(safe-area-inset-top))] md:pt-20",
+      "w-full min-h-full flex flex-col px-6 pb-24 md:pb-safe items-center text-center",
+      smallPadding ? "pt-[calc(6.25rem+env(safe-area-inset-top))] md:pt-20" : largePadding ? "pt-[calc(6.75rem+env(safe-area-inset-top))] md:pt-28" : "pt-[calc(6.25rem+env(safe-area-inset-top))] md:pt-20",
       className
   )}>
-    <div className={clsx(textColor, "w-full h-full flex flex-col items-center relative", centerContent ? "justify-center" : "justify-start")}>
+    <div className={clsx(textColor, "w-full flex-1 flex flex-col items-center relative", centerContent ? "justify-center" : "justify-start")}>
         {children}
     </div>
   </div>
@@ -426,6 +428,7 @@ export const SpeedSlide = React.memo(function SpeedSlide({ data, textColor }) {
 
         <div className="flex-1 flex flex-col justify-evenly pt-8 gap-8 w-full items-center">
             <motion.div
+                aria-hidden="true"
                 animate={{ x: [-10, 10, -10] }}
                 transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
                 className="text-8xl"
@@ -440,7 +443,7 @@ export const SpeedSlide = React.memo(function SpeedSlide({ data, textColor }) {
                 className=""
             >
                 <p className="text-sm uppercase font-bold opacity-70 mb-2">Top Speed Reached</p>
-                <p className="text-7xl font-black italic">{data.speed.max} <span className="text-3xl not-italic">mph</span></p>
+                <p className="text-7xl font-black italic tabular-nums">{data.speed.max} <span className="text-3xl not-italic">mph</span></p>
             </motion.div>
 
             <motion.p
@@ -450,8 +453,8 @@ export const SpeedSlide = React.memo(function SpeedSlide({ data, textColor }) {
                 className="text-lg max-w-sm"
             >
                 {data.speed.max > T_REX_SPEED_MPH
-                    ? `Faster than a T-Rex (${T_REX_SPEED_MPH}mph). You'd survive Jurassic Park!`
-                    : `A T-Rex (${T_REX_SPEED_MPH}mph) might catch you. Run faster next year!`}
+                    ? `Faster than a T-Rex (${T_REX_SPEED_MPH} mph). Unstoppable momentum!`
+                    : `A T-Rex hits ${T_REX_SPEED_MPH} mph — plenty of room to enjoy every mile at your own pace.`}
             </motion.p>
         </div>
     </SlideContainer>
@@ -467,6 +470,7 @@ export const SlowestSlide = React.memo(function SlowestSlide({ data, textColor }
 
             <div className="flex-1 flex flex-col justify-center gap-6 w-full items-center">
                 <motion.div
+                    aria-hidden="true"
                     initial={{ x: -100, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
                     transition={{ duration: 3, ease: "linear" }}
@@ -483,9 +487,9 @@ export const SlowestSlide = React.memo(function SlowestSlide({ data, textColor }
                 >
                     <p className="text-xl font-bold mb-4 line-clamp-2">&quot;{data.speed.slowestActivity.name}&quot;</p>
                     <p className="opacity-90">
-                        Was <span className="font-black text-brand-orange">{data.speed.diffPercent}%</span> slower than your fastest.
+                        Was <span className="font-black text-brand-orange tabular-nums">{data.speed.diffPercent}%</span> slower than your fastest.
                     </p>
-                    <p className="mt-4 text-sm font-bold uppercase tracking-widest opacity-60">Taking in the scenery?</p>
+                    <p className="mt-4 text-sm font-bold uppercase tracking-widest opacity-70">Taking in the scenery?</p>
 
                     {data.speed.slowestActivity.id && (
                         <motion.a
@@ -496,7 +500,7 @@ export const SlowestSlide = React.memo(function SlowestSlide({ data, textColor }
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 1 }}
-                            className="absolute -bottom-14 left-0 right-0 mx-auto w-max px-6 py-2 bg-white/20 hover:bg-white/30 rounded-full text-sm font-bold uppercase tracking-wider backdrop-blur-sm transition-colors"
+                            className="absolute -bottom-14 left-0 right-0 mx-auto w-max px-6 py-2.5 bg-white/20 hover:bg-white/30 rounded-full text-sm font-bold uppercase tracking-wider backdrop-blur-sm transition-colors"
                         >
                             View on Strava
                         </motion.a>
@@ -528,7 +532,7 @@ export const HeatmapSlide = React.memo(function HeatmapSlide({ data, theme, text
             <h2 className={HeaderClass}>Clockwatcher</h2>
 
             <div className={clsx(BaseContentClass, "pt-8")}>
-                <div className="flex flex-col w-full max-w-md">
+                <div className="flex flex-col w-full max-w-md" aria-hidden="true">
                     <div className="flex items-end gap-1 h-48 mb-2 w-full justify-between">
                         {displayData.map((val, idx) => {
                             const actualHour = startIdx + idx;
@@ -545,9 +549,8 @@ export const HeatmapSlide = React.memo(function HeatmapSlide({ data, theme, text
                     </div>
 
                     {/* X-Axis Legend */}
-                    <div className="flex justify-between text-xs font-bold opacity-60 px-1">
+                    <div className="flex justify-between text-xs font-bold opacity-70 px-1 tabular-nums">
                         <span>{startIdx}:00</span>
-                        {/* Show midpoint if range is wide enough */}
                         {endIdx - startIdx > 6 && (
                             <span>{Math.floor((startIdx + endIdx) / 2)}:00</span>
                         )}
@@ -562,7 +565,7 @@ export const HeatmapSlide = React.memo(function HeatmapSlide({ data, theme, text
                     className="mt-6"
                 >
                     <p className="text-2xl font-bold">
-                        You were most active at <span className={clsx("text-4xl block my-2", theme.bg === 'bg-brand-orange' ? "text-white" : "")}>{peakHour}:00</span>
+                        You were most active at <span className={clsx("text-4xl block my-2 tabular-nums", theme.bg === 'bg-brand-orange' ? "text-white" : "")}>{peakHour}:00</span>
                     </p>
                 </motion.div>
 
@@ -578,8 +581,8 @@ export const HeatmapSlide = React.memo(function HeatmapSlide({ data, theme, text
                                 animate={{ y: 0, opacity: 1 }}
                                 transition={{ delay: DRAMATIC_DELAY + stat.delay }}
                             >
-                                <p className="text-xs uppercase font-bold opacity-60 mb-1">{stat.label}</p>
-                                <p className="text-xl font-black">{stat.time}</p>
+                                <p className="text-xs uppercase font-bold opacity-70 mb-1">{stat.label}</p>
+                                <p className="text-xl font-black tabular-nums">{stat.time}</p>
                             </motion.div>
                         ))}
                     </div>
@@ -591,6 +594,7 @@ export const HeatmapSlide = React.memo(function HeatmapSlide({ data, theme, text
 
 export const WeeklyPatternSlide = React.memo(function WeeklyPatternSlide({ data, theme, textColor }) {
     const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    const fullDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const maxVal = Math.max(...data.charts.daily);
 
     // Identify top 3 days
@@ -610,8 +614,8 @@ export const WeeklyPatternSlide = React.memo(function WeeklyPatternSlide({ data,
         1: "Tuesday? You're definitely not a procrastinator.",
         2: "Peak of the week. Literally.",
         3: "Almost the weekend. Push through!",
-        4: "Leaving work early? We won't tell.",
-        5: "Too busy in the week, mhmm?",
+        4: "Friday energy — straight into the weekend.",
+        5: "Making the most of your Saturday!",
         6: "Saving the best for last, I see."
     };
     const comment = comments[topDayIndex];
@@ -622,7 +626,7 @@ export const WeeklyPatternSlide = React.memo(function WeeklyPatternSlide({ data,
 
             <div className={clsx(BaseContentClass, "pt-8")}>
                 <div className="w-full max-w-md relative h-64 mb-8">
-                     <div className="flex items-end h-full w-full px-4 gap-1">
+                     <ul className="flex items-end h-full w-full px-4 gap-1 list-none m-0 p-0" aria-label="Activities by day of week">
                          {data.charts.daily.map((val, idx) => {
                              const heightPercent = maxVal > 0 ? (val / maxVal) * 80 : 0;
 
@@ -635,15 +639,17 @@ export const WeeklyPatternSlide = React.memo(function WeeklyPatternSlide({ data,
                              // Others show on hover
                              const isPodium = rank !== undefined; // rank is 0,1,2
                              const tooltipClass = isPodium
-                                 ? "absolute -top-8 left-1/2 -translate-x-1/2 opacity-100 text-xs font-bold bg-black text-white px-2 py-1 rounded"
-                                 : "absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold bg-black text-white px-2 py-1 rounded";
+                                 ? "absolute -top-8 left-1/2 -translate-x-1/2 opacity-100 text-xs font-bold bg-black text-white px-2 py-1 rounded tabular-nums"
+                                 : "absolute -top-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold bg-black text-white px-2 py-1 rounded tabular-nums";
 
                              // Text color handling for non-podium days
-                             const dayTextColorClass = (!isPodium) ? "opacity-70" : "";
+                             const dayTextColorClass = (!isPodium) ? "opacity-75" : "";
 
                              return (
-                                 <div key={idx} className="flex flex-col items-center gap-2 h-full justify-end flex-1">
+                                 <li key={idx} className="flex flex-col items-center gap-2 h-full justify-end flex-1">
+                                     <span className="sr-only">{fullDays[idx]}: {val} activities</span>
                                      <motion.div
+                                        aria-hidden="true"
                                         initial={{ height: 0 }}
                                         animate={{ height: `${heightPercent}%` }}
                                         transition={{ delay: idx * 0.1 + 0.5, type: 'spring' }}
@@ -653,11 +659,11 @@ export const WeeklyPatternSlide = React.memo(function WeeklyPatternSlide({ data,
                                              {val}
                                          </div>
                                      </motion.div>
-                                     <span className={clsx("font-bold", dayTextColorClass)}>{days[idx]}</span>
-                                 </div>
+                                     <span aria-hidden="true" className={clsx("font-bold", dayTextColorClass)}>{days[idx]}</span>
+                                 </li>
                              );
                          })}
-                     </div>
+                     </ul>
                 </div>
 
                 <motion.p
@@ -910,72 +916,21 @@ export const TopMonthsSlide = React.memo(function TopMonthsSlide({ data, textCol
 });
 
 export const SummarySlide = React.memo(function SummarySlide({ data, theme, textColor, traits }) {
-    const ref = React.useRef(null);
-    const [isSharing, setIsSharing] = React.useState(false);
-    const [shareError, setShareError] = React.useState(null);
+    const [showShareDialog, setShowShareDialog] = React.useState(false);
 
     // Support array or string for backward compatibility
     const vibeArray = Array.isArray(data.vibe) ? data.vibe : [data.vibe];
 
-    const handleShare = async () => {
-        if (!ref.current || isSharing) return;
-        setIsSharing(true);
-        setShareError(null);
-
-        const downloadImage = (url) => {
-            const link = document.createElement('a');
-            link.download = 'strava-wrapped-summary.png';
-            link.href = url;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        };
-
-        let dataUrl;
-        try {
-            const htmlToImage = await import('html-to-image');
-            dataUrl = await htmlToImage.toPng(ref.current, {
-                cacheBust: true,
-                pixelRatio: 2,
-                useCORS: true
-            });
-            const blob = await (await fetch(dataUrl)).blob();
-            const file = new File([blob], 'strava-wrapped-summary.png', { type: 'image/png' });
-
-            // Check if native sharing is supported
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    title: 'My Strava Wrapped',
-                    text: 'Check out my year in sport!',
-                    files: [file],
-                });
-            } else {
-                downloadImage(dataUrl);
-            }
-        } catch (error) {
-            if (error.name !== 'AbortError') {
-                console.error('Error sharing/downloading:', error);
-                setShareError('Failed to generate image. Please try again.');
-                // Fallback if sharing fails mid-way
-                if (dataUrl) {
-                    downloadImage(dataUrl);
-                }
-            }
-        } finally {
-            setIsSharing(false);
-        }
-    };
-
     return (
-        <div className={clsx("w-full h-full flex flex-col px-6 pt-[calc(5rem+env(safe-area-inset-top))] pb-safe md:pt-24 items-center justify-between text-center")}>
+        <div className="w-full min-h-full flex flex-col px-6 pt-[calc(6.25rem+env(safe-area-inset-top))] pb-safe md:pt-20 items-center justify-between text-center">
             <div className={clsx("flex-1 w-full flex flex-col items-center justify-center", textColor)}>
-                <div ref={ref} className={clsx("w-full h-full flex flex-col items-center justify-center p-6 rounded-xl relative", theme.bg, textColor)}>
-                    <h1 className="text-4xl md:text-6xl font-black mb-4 tracking-tighter">
-                        STRAVA <br/> <span className={theme.bg === 'bg-brand-orange' ? "text-brand-purple" : "text-brand-orange"}>WRAPPED</span>
-                    </h1>
-                    <h2 className="text-2xl md:text-3xl font-bold mb-6 uppercase opacity-80">{data.year} Grand Total</h2>
+                <div className={clsx("w-full flex flex-col items-center justify-center p-5 md:p-6 rounded-2xl relative", theme.bg, textColor)}>
+                    <h2 className="text-4xl md:text-6xl font-black mb-3 tracking-tighter">
+                        STRAVA <br/> <span className={theme.bg === 'bg-brand-orange' ? "text-zinc-950" : "text-brand-orange"}>WRAPPED</span>
+                    </h2>
+                    <h3 className="text-xl md:text-2xl font-bold mb-5 uppercase opacity-85">{data.year} Grand Total</h3>
 
-                    <div className="grid grid-cols-2 gap-6 w-full max-w-lg mb-4">
+                    <div className="grid grid-cols-2 gap-5 w-full max-w-lg mb-4">
                         <CountUp value={data.totalActivities} label="Activities" delay={COUNTUP_DELAYS[0]} />
                         <CountUp value={data.totalHours} label="Hours" delay={COUNTUP_DELAYS[1]} />
                         <CountUp value={data.totalDistance} label="Km" delay={COUNTUP_DELAYS[2]} />
@@ -983,7 +938,7 @@ export const SummarySlide = React.memo(function SummarySlide({ data, theme, text
                     </div>
 
                     {vibeArray.length > 0 && traits && (
-                        <div className="flex flex-col items-center gap-2 opacity-80 mb-4 w-full">
+                        <div className="flex flex-col items-center gap-2 opacity-85 mb-4 w-full">
                             {vibeArray.map((vibe, idx) => {
                                 const trait = traits[vibe] || traits[DEFAULT_VIBE];
                                 return (
@@ -994,7 +949,7 @@ export const SummarySlide = React.memo(function SummarySlide({ data, theme, text
                                         transition={{ delay: COUNTUP_ANIMATION_END + (idx * VIBE_STAGGER_DELAY) }}
                                         className="flex items-center justify-center gap-2 w-full"
                                     >
-                                        <span className="text-2xl shrink-0">{trait.icon}</span>
+                                        <span aria-hidden="true" className="text-2xl shrink-0">{trait.icon}</span>
                                         <span className="text-lg font-bold uppercase tracking-widest text-wrap">{vibe}</span>
                                     </motion.div>
                                 );
@@ -1006,14 +961,14 @@ export const SummarySlide = React.memo(function SummarySlide({ data, theme, text
                     {data.athlete && (
                         <motion.div
                             initial={{ opacity: 0, scale: 2, rotate: 10 }}
-                            animate={{ opacity: 0.6, scale: 1, rotate: -2 }}
+                            animate={{ opacity: 0.75, scale: 1, rotate: -2 }}
                             transition={{
                                 delay: COUNTUP_ANIMATION_END + (vibeArray.length * VIBE_STAGGER_DELAY) + USERNAME_STAMP_DELAY,
                                 type: "spring",
                                 stiffness: 200,
                                 damping: 12
                             }}
-                            className="mt-4 text-sm font-bold uppercase tracking-widest border-2 border-current px-4 py-1 rounded-md"
+                            className="mt-3 text-sm font-bold uppercase tracking-widest border-2 border-current px-4 py-1 rounded-md"
                         >
                             {data.athlete.username || `${data.athlete.firstname} ${data.athlete.lastname}`.trim()}
                         </motion.div>
@@ -1023,23 +978,24 @@ export const SummarySlide = React.memo(function SummarySlide({ data, theme, text
             </div>
 
             <div className="flex flex-col items-center mt-4 mb-8 z-50 pointer-events-auto">
-                {shareError && (
-                    <p role="alert" className="text-red-500 font-bold mb-2 text-sm bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm">
-                        {shareError}
-                    </p>
-                )}
                 <button
-                    onClick={(e) => { e.stopPropagation(); handleShare(); }}
-                    disabled={isSharing}
-                    className={clsx(
-                        "px-6 py-3 bg-white text-black rounded-full font-bold flex items-center gap-2 shadow-lg transition-colors",
-                        isSharing ? "opacity-75 cursor-wait" : "hover:bg-gray-100"
-                    )}
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(e) => { e.stopPropagation(); setShowShareDialog(true); }}
+                    className="px-6 py-3 min-h-11 bg-white text-black rounded-full font-bold flex items-center gap-2 shadow-lg hover:bg-gray-100 transition-colors"
                 >
-                    {!isSharing && <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>}
-                    {isSharing ? "Generating..." : "Save & Share"}
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Customise &amp; Share
                 </button>
             </div>
+
+            <ShareDialog
+                isOpen={showShareDialog}
+                onClose={() => setShowShareDialog(false)}
+                data={data}
+                traits={traits}
+                storyThemeBg={theme?.bg}
+            />
         </div>
     );
 });
@@ -1301,3 +1257,184 @@ export const VibeSlide = React.memo(function VibeSlide({ data, textColor, traits
         </SlideContainer>
     );
 });
+
+export const PersonalHighlightsSlide = React.memo(function PersonalHighlightsSlide({ data, theme, textColor }) {
+    const highlights = data.personalHighlights;
+    if (!highlights) return null;
+
+    const { mostConsistentMonth, favouriteSportDay, activeWeeks, longestWeeklyStreak, sessionsPerActiveWeek } = highlights;
+    const hasContent = Boolean(mostConsistentMonth || favouriteSportDay || activeWeeks > 0);
+    if (!hasContent) return null;
+
+    const dayDisplay = favouriteSportDay
+        ? (favouriteSportDay.days.length > 1 ? favouriteSportDay.days.join(' & ') : favouriteSportDay.days[0])
+        : null;
+
+    const favTitle = favouriteSportDay?.isRun
+        ? 'Favourite Day to Run'
+        : favouriteSportDay?.sport === 'All activities'
+            ? 'Favourite Day to Move'
+            : `Favourite ${favouriteSportDay?.sport} Day`;
+
+    const accentClass = theme.bg === 'bg-brand-orange' ? 'text-zinc-950' : 'text-brand-orange';
+
+    return (
+        <SlideContainer textColor={textColor} smallPadding>
+            <h2 className="text-3xl md:text-4xl font-bold mb-2">Your Rhythm &amp; Habits</h2>
+            <p className="text-xs uppercase tracking-widest opacity-75 mb-6">Patterns built from your logged dates</p>
+
+            <div className="w-full max-w-md space-y-3.5 text-left">
+                {mostConsistentMonth && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.5 }}
+                        className="p-4 rounded-2xl bg-white/10 border border-current/15 backdrop-blur-sm"
+                    >
+                        <p className="text-xs uppercase font-bold tracking-wider opacity-75">Most Consistent Month</p>
+                        <div className="flex items-baseline justify-between gap-3 mt-1">
+                            <p className={clsx("text-2xl md:text-3xl font-black", accentClass)}>{mostConsistentMonth.month}</p>
+                            <p className="text-sm font-bold tabular-nums opacity-90">
+                                {mostConsistentMonth.activeDays} / {mostConsistentMonth.daysInPeriod} days ({mostConsistentMonth.consistencyPercent}%)
+                            </p>
+                        </div>
+                        <p className="text-xs opacity-75 mt-1">
+                            Ranked by unique active days ({mostConsistentMonth.count} sessions total).
+                        </p>
+                    </motion.div>
+                )}
+
+                {favouriteSportDay && dayDisplay && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 1.2 }}
+                        className="p-4 rounded-2xl bg-white/10 border border-current/15 backdrop-blur-sm"
+                    >
+                        <p className="text-xs uppercase font-bold tracking-wider opacity-75">{favTitle}</p>
+                        <div className="flex items-baseline justify-between gap-3 mt-1">
+                            <p className="text-2xl md:text-3xl font-black">{dayDisplay}</p>
+                            <p className="text-sm font-bold tabular-nums opacity-90">
+                                {favouriteSportDay.count} of {favouriteSportDay.totalForSport} ({favouriteSportDay.sharePercent}%)
+                            </p>
+                        </div>
+                        <p className="text-xs opacity-75 mt-1">
+                            {favouriteSportDay.days.length > 1 ? 'Tied for your most frequent day.' : 'Your highest-count day of the week.'}
+                        </p>
+                    </motion.div>
+                )}
+
+                {activeWeeks > 0 && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 1.9 }}
+                        className="p-4 rounded-2xl bg-white/10 border border-current/15 backdrop-blur-sm"
+                    >
+                        <p className="text-xs uppercase font-bold tracking-wider opacity-75">Year-Round Rhythm</p>
+                        <div className="grid grid-cols-2 gap-3 mt-2 tabular-nums">
+                            <div>
+                                <p className="text-2xl font-black">{activeWeeks}</p>
+                                <p className="text-xs opacity-75">Active weeks ({sessionsPerActiveWeek}/wk)</p>
+                            </div>
+                            <div>
+                                <p className="text-2xl font-black">{longestWeeklyStreak} {longestWeeklyStreak === 1 ? 'wk' : 'wks'}</p>
+                                <p className="text-xs opacity-75">Longest weekly run</p>
+                            </div>
+                        </div>
+                        <p className="text-xs opacity-75 mt-2">
+                            Rest and recovery weeks are part of sustainable movement.
+                        </p>
+                    </motion.div>
+                )}
+            </div>
+        </SlideContainer>
+    );
+});
+
+export const YearOverYearSlide = React.memo(function YearOverYearSlide({ data, theme, textColor }) {
+    const yoy = data.yearOverYear;
+    if (!yoy) return null;
+
+    const { currentYear, previousYear, isPartialYear, periodLabel, lowBaseline, current, previous, deltas } = yoy;
+    const accentBg = theme.bg === 'bg-brand-orange' ? 'bg-zinc-950 text-white' : 'bg-brand-orange text-white';
+
+    const rows = [
+        {
+            label: 'Activities',
+            curr: current.activities.toLocaleString(),
+            prev: previous.activities.toLocaleString(),
+            delta: deltas?.activitiesPct,
+        },
+        {
+            label: 'Distance',
+            curr: `${current.distanceKm.toLocaleString()} km`,
+            prev: `${previous.distanceKm.toLocaleString()} km`,
+            delta: deltas?.distancePct,
+        },
+        {
+            label: 'Moving Hours',
+            curr: `${current.hours.toLocaleString()} hrs`,
+            prev: `${previous.hours.toLocaleString()} hrs`,
+            delta: deltas?.hoursPct,
+        },
+        {
+            label: 'Elevation',
+            curr: `${current.elevationM.toLocaleString()} m`,
+            prev: `${previous.elevationM.toLocaleString()} m`,
+            delta: deltas?.elevationPct,
+        },
+    ];
+
+    const summaryLine = lowBaseline
+        ? `Light ${previousYear} baseline (${previous.activities} ${previous.activities === 1 ? 'activity' : 'activities'}), so totals are shown side by side.`
+        : deltas?.distancePct > 10
+            ? `Big leap forward — ${deltas.distancePct}% more distance than the same ${previousYear} window.`
+            : deltas?.distancePct >= -5
+                ? `Steady consistency year-on-year across ${periodLabel}.`
+                : `Every year has its own rhythm — ${current.activeDays} active days logged in ${currentYear}.`;
+
+    return (
+        <SlideContainer textColor={textColor} smallPadding>
+            <h2 className="text-3xl md:text-4xl font-bold mb-2">
+                {currentYear} vs {previousYear}
+            </h2>
+            <p className="text-xs uppercase tracking-widest opacity-80 mb-5">
+                {isPartialYear ? `Equivalent period: ${periodLabel}` : 'Full year comparison'}
+            </p>
+
+            <div className="w-full max-w-md space-y-2.5 text-left">
+                {rows.map((row, idx) => (
+                    <motion.div
+                        key={row.label}
+                        initial={{ opacity: 0, x: -16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.4 + (idx * 0.25) }}
+                        className="p-3.5 rounded-xl bg-white/10 border border-current/15 backdrop-blur-sm flex items-center justify-between gap-3"
+                    >
+                        <div>
+                            <p className="text-xs uppercase font-bold opacity-75">{row.label}</p>
+                            <p className="text-xl font-black tabular-nums">{row.curr}</p>
+                            <p className="text-xs opacity-75 tabular-nums">{previousYear}: {row.prev}</p>
+                        </div>
+                        {row.delta !== null && row.delta !== undefined && (
+                            <span className={clsx("px-3 py-1 rounded-full text-sm font-black tabular-nums shrink-0", accentBg)}>
+                                {row.delta >= 0 ? `+${row.delta}%` : `${row.delta}%`}
+                            </span>
+                        )}
+                    </motion.div>
+                ))}
+            </div>
+
+            <motion.p
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 1.8 }}
+                className="mt-5 text-sm font-medium opacity-85 max-w-sm"
+            >
+                {summaryLine}
+            </motion.p>
+        </SlideContainer>
+    );
+});
+

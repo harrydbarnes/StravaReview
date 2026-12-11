@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import PropTypes from 'prop-types';
 import StoryViewer from './StoryViewer';
 import { vibeTraits } from '../utils/dataProcessor';
 import {
@@ -14,6 +15,8 @@ import {
     HeatmapSlide,
     WeeklyPatternSlide,
     TopMonthsSlide,
+    PersonalHighlightsSlide,
+    YearOverYearSlide,
     NewActivitySlide,
     LocationSlide,
     FunStatsSlide,
@@ -41,45 +44,53 @@ const StoryContainer = ({ data, onClose, playEntrySound }) => {
 
       const hasNewActivity = !!data.newActivity;
       const hasSpotlight = !!(data.mostLikedActivity || data.spotlightActivity);
+      const hasPersonalHighlights = !!(data.personalHighlights && (
+        data.personalHighlights.mostConsistentMonth ||
+        data.personalHighlights.favouriteSportDay ||
+        data.personalHighlights.activeWeeks > 0
+      ));
+      const hasYearOverYear = !!data.yearOverYear;
 
       return [
         // 1. THE OPENER
-        { component: (props) => <IntroSlide data={data} {...props} />, duration: 5000 },
+        { id: 'intro', label: 'Your Year in Activity', component: (props) => <IntroSlide data={data} {...props} />, duration: 5000 },
 
         // 2. THE BIG PICTURE (Time & Elevation)
-        { component: (props) => <PercentSlide data={data} {...props} />, duration: 8000 },
-        { component: (props) => <ElevationSlide data={data} {...props} />, duration: 6000 },
-        { component: (props) => <FuelSlide data={data} {...props} />, duration: 7000 },
+        { id: 'percent', label: 'Life in Motion', component: (props) => <PercentSlide data={data} {...props} />, duration: 8000 },
+        { id: 'elevation', label: 'The Climb', component: (props) => <ElevationSlide data={data} {...props} />, duration: 6000 },
+        { id: 'fuel', label: 'The Fuel Tank', component: (props) => <FuelSlide data={data} {...props} />, duration: 7000 },
 
         // 3. THE BASICS (Sports & Pace)
-        { component: (props) => <TopSportsSlide data={data} {...props} />, duration: getListDuration(data.topSports?.length) },
-        { component: (props) => <PaceSlide data={data} {...props} />, duration: 7000 },
+        { id: 'top-sports', label: 'Your Top Sports', component: (props) => <TopSportsSlide data={data} {...props} />, duration: getListDuration(data.topSports?.length) },
+        { id: 'pace', label: 'The Consistent Cruiser', component: (props) => <PaceSlide data={data} {...props} />, duration: 7000 },
 
         // 4. SPEED FREAK (Fast, Slow, Short)
-        { component: (props) => <SpeedSlide data={data} {...props} />, duration: 6000 },
-        ...(data.speed.slowestActivity ? [{ component: (props) => <SlowestSlide data={data} {...props} />, duration: 7000 }] : []),
-        ...(data.shortestActivity ? [{ component: (props) => <ShortestSlide data={data} {...props} />, duration: 6000 }] : []),
+        { id: 'speed', label: 'The Need for Speed', component: (props) => <SpeedSlide data={data} {...props} />, duration: 6000 },
+        ...(data.speed.slowestActivity ? [{ id: 'slowest', label: 'Slow and Steady', component: (props) => <SlowestSlide data={data} {...props} />, duration: 7000 }] : []),
+        ...(data.shortestActivity ? [{ id: 'shortest', label: 'Shortest Activity', component: (props) => <ShortestSlide data={data} {...props} />, duration: 6000 }] : []),
 
-        // 5. THE SCHEDULE (Heatmaps & Patterns)
-        { component: (props) => <HeatmapSlide data={data} {...props} />, duration: 8000 },
-        { component: (props) => <WeeklyPatternSlide data={data} {...props} />, duration: 8000 },
-        { component: (props) => <TopMonthsSlide data={data} {...props} />, duration: getListDuration(data.topMonthsByDistance?.length) },
+        // 5. THE SCHEDULE (Heatmaps, Patterns, Consistency, YoY)
+        { id: 'heatmap', label: 'Clockwatcher', component: (props) => <HeatmapSlide data={data} {...props} />, duration: 8000 },
+        { id: 'weekly-pattern', label: 'The Weekly Grind', component: (props) => <WeeklyPatternSlide data={data} {...props} />, duration: 8000 },
+        { id: 'top-months', label: 'Peak Performance Months', component: (props) => <TopMonthsSlide data={data} {...props} />, duration: getListDuration(data.topMonthsByDistance?.length) },
+        ...(hasPersonalHighlights ? [{ id: 'personal-highlights', label: 'Your Rhythm and Habits', component: (props) => <PersonalHighlightsSlide data={data} {...props} />, duration: 8000 }] : []),
+        ...(hasYearOverYear ? [{ id: 'year-over-year', label: `${data.yearOverYear.currentYear} vs ${data.yearOverYear.previousYear}`, component: (props) => <YearOverYearSlide data={data} {...props} />, duration: 8000 }] : []),
 
         // 6. HIGHLIGHTS & DISCOVERY
-        ...(hasNewActivity ? [{ component: (props) => <NewActivitySlide data={data} {...props} />, duration: 6000 }] : []),
-        ...(data.topLocation?.source === 'city' || (data.topLocation?.source === 'coords' && data.topLocation.name !== 'The Great Outdoors') ? [{ component: (props) => <LocationSlide data={data} {...props} />, duration: 6000 }] : []),
+        ...(hasNewActivity ? [{ id: 'new-activity', label: 'A Sport You Explored', component: (props) => <NewActivitySlide data={data} {...props} />, duration: 6000 }] : []),
+        ...(data.topLocation?.source === 'city' || (data.topLocation?.source === 'coords' && data.topLocation.name !== 'The Great Outdoors') ? [{ id: 'location', label: 'Your Favourite Playground', component: (props) => <LocationSlide data={data} {...props} />, duration: 6000 }] : []),
 
         // 7. FUN & GAMES
-        { component: (props) => <FunStatsSlide data={data} {...props} />, duration: 8000 }, // Songs/Movies
-        ...( (data.olympics.sprints > 0 || data.olympics.poolLengths > 0) ? [{ component: (props) => <OlympicsSlide data={data} {...props} />, duration: 8000 }] : []),
+        { id: 'fun-stats', label: 'Time Well Spent', component: (props) => <FunStatsSlide data={data} {...props} />, duration: 8000 },
+        ...((data.olympics.sprints > 0 || data.olympics.poolLengths > 0) ? [{ id: 'olympics', label: 'LA 2028 Calling', component: (props) => <OlympicsSlide data={data} {...props} />, duration: 8000 }] : []),
 
         // 8. SOCIAL & FAVORITES
-        ...(hasSpotlight ? [{ component: (props) => <SpotlightSlide data={data} {...props} />, duration: 7000 }] : []),
-        { component: (props) => <KudosSlide data={data} {...props} />, duration: 6000 },
+        ...(hasSpotlight ? [{ id: 'spotlight', label: 'The Crowd Went Wild', component: (props) => <SpotlightSlide data={data} {...props} />, duration: 7000 }] : []),
+        { id: 'kudos', label: 'The Social Butterfly', component: (props) => <KudosSlide data={data} {...props} />, duration: 6000 },
 
         // 9. THE WRAP UP
-        { component: (props) => <VibeSlide data={data} traits={vibeTraits} {...props} />, duration: 7000 },
-        { component: (props) => <SummarySlide data={data} traits={vibeTraits} {...props} />, duration: 10000 }
+        { id: 'vibe', label: 'Vibe Check', component: (props) => <VibeSlide data={data} traits={vibeTraits} {...props} />, duration: 7000 },
+        { id: 'summary', label: 'Summary Card', component: (props) => <SummarySlide data={data} traits={vibeTraits} {...props} />, duration: 10000 }
       ];
   }, [data]);
 
@@ -90,6 +101,12 @@ const StoryContainer = ({ data, onClose, playEntrySound }) => {
           playEntrySound={playEntrySound}
       />
   );
+};
+
+StoryContainer.propTypes = {
+    data: PropTypes.object,
+    onClose: PropTypes.func,
+    playEntrySound: PropTypes.func,
 };
 
 export default StoryContainer;

@@ -50,8 +50,9 @@ global.fetch = jest.fn(() =>
 
 describe('StoryViewer', () => {
     const mockSlides = [
-        { id: '1', component: () => <div>Slide 1</div>, duration: 1000 },
-        { id: '2', component: () => <div>Slide 2</div>, duration: 1000 },
+        { id: '1', label: 'First', component: () => <div>Slide 1</div>, duration: 1000 },
+        { id: '2', label: 'Second', component: () => <div>Slide 2</div>, duration: 1000 },
+        { id: '3', label: 'Third', component: () => <div>Slide 3</div>, duration: 1000 },
     ];
 
     const mockOnClose = jest.fn();
@@ -59,31 +60,26 @@ describe('StoryViewer', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         useReducedMotion.mockReturnValue(false);
-        // Setup minimal env vars if needed, though babel config handles import.meta
         process.env.BASE_URL = '/';
     });
 
     it('renders controls and responds to events', async () => {
         render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
 
-        // Start the story
         const startButton = screen.getByText(/Start the Show/i);
         fireEvent.click(startButton);
 
-        // Verify Controls appear (Theme button is good anchor)
         const themeButtons = await screen.findAllByText('Theme');
         expect(themeButtons.length).toBeGreaterThan(0);
-
-        const themeButton = themeButtons[0]; // Desktop or Mobile
-
-        // Click Theme
-        fireEvent.click(themeButton);
-
-        // This test mainly verifies that the component renders without crashing
-        // and that controls are interactive.
+        fireEvent.click(themeButtons[0]);
     });
 
-    describe('Intro Sequence', () => {
+    it('does not render an unfocusable div with role="button"', () => {
+        const { container } = render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
+        expect(container.querySelector('div[role="button"]')).toBeNull();
+    });
+
+    describe('Intro Sequence, Pause Sync, and Keyboard Navigation', () => {
         beforeEach(() => {
             jest.useFakeTimers();
         });
@@ -92,28 +88,28 @@ describe('StoryViewer', () => {
             jest.useRealTimers();
         });
 
-        it('transitions from intro to slides after delay', async () => {
-            render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
-
-            // Check Slide 1 is NOT visible yet
-            expect(screen.queryByText('Slide 1')).not.toBeInTheDocument();
-
+        const startStory = () => {
             const startButton = screen.getByText(/Start the Show/i);
-
-            // Click Start
-            await act(async () => {
+            act(() => {
                 fireEvent.click(startButton);
             });
-
-            // Immediately after click, isStarting should be true, but hasStarted false.
-            expect(screen.queryByText('Slide 1')).not.toBeInTheDocument();
-
-            // Fast forward time by 1.5s
             act(() => {
                 jest.advanceTimersByTime(1500);
             });
+        };
 
-            // Now hasStarted should be true, and Slide 1 should be visible
+        it('transitions from intro to slides after delay', () => {
+            render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
+            expect(screen.queryByText('Slide 1')).not.toBeInTheDocument();
+
+            act(() => {
+                fireEvent.click(screen.getByText(/Start the Show/i));
+            });
+            expect(screen.queryByText('Slide 1')).not.toBeInTheDocument();
+
+            act(() => {
+                jest.advanceTimersByTime(1500);
+            });
             expect(screen.getByText('Slide 1')).toBeInTheDocument();
         });
 
@@ -125,6 +121,74 @@ describe('StoryViewer', () => {
             expect(screen.getByRole('button', { name: /resume/i })).toBeInTheDocument();
             act(() => jest.advanceTimersByTime(5000));
             expect(screen.getByText('Slide 1')).toBeInTheDocument();
+        });
+
+        it('keeps progress bar stopped while paused and resumes for exact remaining duration', () => {
+            render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
+            startStory();
+
+            const bar1Fill = screen.getByRole('button', { name: 'Go to slide 1 of 3' }).querySelector('span > span');
+
+            // Advance 400ms out of 1000ms
+            act(() => {
+                jest.advanceTimersByTime(400);
+            });
+            expect(screen.getByText('Slide 1')).toBeInTheDocument();
+
+            // Pause story
+            fireEvent.click(screen.getByRole('button', { name: /pause/i }));
+            expect(bar1Fill.style.width).toBe('40%');
+
+            // Advance 3000ms while paused - stays on Slide 1 and bar width stays 40%
+            act(() => {
+                jest.advanceTimersByTime(3000);
+            });
+            expect(screen.getByText('Slide 1')).toBeInTheDocument();
+            expect(bar1Fill.style.width).toBe('40%');
+
+            // Resume story - only 600ms should remain
+            fireEvent.click(screen.getByRole('button', { name: /resume/i }));
+            act(() => {
+                jest.advanceTimersByTime(599);
+            });
+            expect(screen.getByText('Slide 1')).toBeInTheDocument();
+
+            act(() => {
+                jest.advanceTimersByTime(1);
+            });
+            expect(screen.getByText('Slide 2')).toBeInTheDocument();
+        });
+
+        it('does not hijack Spacebar when focus is on a button, but toggles pause on the stage', () => {
+            render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
+            startStory();
+
+            // Space on focused progress bar button does not toggle pause
+            const slide2Btn = screen.getByRole('button', { name: 'Go to slide 2 of 3' });
+            slide2Btn.focus();
+            fireEvent.keyDown(slide2Btn, { key: ' ' });
+            expect(screen.getByRole('button', { name: /pause/i })).toBeInTheDocument();
+
+            // Space on story stage toggles pause
+            const stage = screen.getByLabelText(/^Slide 1 of 3$/i);
+            stage.focus();
+            fireEvent.keyDown(stage, { key: ' ' });
+            expect(screen.getByRole('button', { name: /resume/i })).toBeInTheDocument();
+        });
+
+        it('supports ArrowRight, ArrowLeft, and Escape keyboard navigation', () => {
+            render(<StoryViewer slides={mockSlides} onClose={mockOnClose} />);
+            startStory();
+
+            const stage = screen.getByLabelText(/^Slide 1 of 3$/i);
+            fireEvent.keyDown(stage, { key: 'ArrowRight' });
+            expect(screen.getByText('Slide 2')).toBeInTheDocument();
+
+            fireEvent.keyDown(stage, { key: 'ArrowLeft' });
+            expect(screen.getByText('Slide 1')).toBeInTheDocument();
+
+            fireEvent.keyDown(stage, { key: 'Escape' });
+            expect(mockOnClose).toHaveBeenCalledTimes(1);
         });
     });
 });

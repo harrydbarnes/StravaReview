@@ -57,58 +57,61 @@ const HowToSetup = ({ isOpen, onClose }) => {
           >
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 min-w-11 min-h-11 flex items-center justify-center text-gray-400 hover:text-white transition-colors"
+              className="absolute top-4 right-4 min-w-11 min-h-11 flex items-center justify-center text-gray-300 hover:text-white transition-colors"
               aria-label="Close"
               title="Close"
               type="button"
               autoFocus
             >
-              <X size={24} />
+              <X size={24} aria-hidden="true" />
             </button>
 
-            <h2 id="howto-heading" className="text-2xl font-bold mb-6 text-white">How to Connect Strava</h2>
+            <h2 id="howto-heading" className="text-2xl font-bold mb-3 text-white pr-10">How to Connect Strava</h2>
+            <p className="text-sm text-gray-300 mb-6">
+              This site runs entirely in your browser with no backend server, so you connect using your own Strava API app. Single Player Mode (1 athlete) works immediately for your own account.
+            </p>
 
-            <div className="space-y-6 text-gray-300">
+            <div className="space-y-6 text-gray-200">
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-white font-semibold">
-                  <span className="flex items-center justify-center w-6 h-6 rounded-full bg-brand-orange text-xs">1</span>
-                  <h3>Go to Strava Settings</h3>
+                  <span className="flex items-center justify-center w-6 h-6 rounded-full bg-brand-orange text-xs text-white font-bold">1</span>
+                  <h3>Go to Strava API Settings</h3>
                 </div>
-                <p className="text-sm pl-8">
-                  Log in to Strava and navigate to the API settings page.
+                <p className="text-sm pl-8 text-gray-300">
+                  Log in to Strava and open your API settings page. (Strava requires an active Strava subscription to register or manage an API app.)
                 </p>
                 <a
                   href="https://www.strava.com/settings/api"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="ml-8 inline-flex items-center gap-2 text-brand-orange hover:underline text-sm"
+                  className="ml-8 inline-flex items-center gap-2 text-brand-orange hover:underline text-sm font-medium min-h-10"
                 >
-                  Open Strava API Settings <ExternalLink size={14} />
+                  Open Strava API Settings <ExternalLink size={14} aria-hidden="true" />
                 </a>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-white font-semibold">
-                  <span className="flex items-center justify-center w-6 h-6 rounded-full bg-brand-orange text-xs">2</span>
+                  <span className="flex items-center justify-center w-6 h-6 rounded-full bg-brand-orange text-xs text-white font-bold">2</span>
                   <h3>Create an Application</h3>
                 </div>
-                <div className="pl-8 text-sm space-y-2">
-                  <p>If you don&apos;t have one, create a new application with:</p>
-                  <ul className="list-disc pl-4 space-y-1 text-gray-400">
-                    <li><strong>Application Name:</strong> Wrapped App (or similar - the name should not contain &quot;Strava&quot;)</li>
+                <div className="pl-8 text-sm space-y-2 text-gray-300">
+                  <p>If you don&apos;t have one yet, create a new application with:</p>
+                  <ul className="list-disc pl-4 space-y-1.5">
+                    <li><strong>Application Name:</strong> Wrapped App (or similar — avoid using &quot;Strava&quot; in the name)</li>
                     <li><strong>Category:</strong> Visualizer</li>
                     <li>
                         <div className="flex flex-col gap-2 mt-2">
                             <strong>Authorization Callback Domain:</strong>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <div className="px-3 py-2 bg-black/50 rounded-lg font-mono text-sm text-brand-orange border border-white/10 select-all">
                                     {hostname}
                                 </div>
                                 <button
                                     onClick={handleCopy}
                                     className={clsx(
-                                        "px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors",
-                                        copied ? "bg-green-500/20 text-green-400" : "bg-white/10 hover:bg-white/20 text-white"
+                                        "px-3.5 py-2 min-h-11 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors",
+                                        copied ? "bg-green-500/20 text-green-300" : "bg-white/10 hover:bg-white/20 text-white"
                                     )}
                                     type="button"
                                     aria-label="Copy callback domain to clipboard"
@@ -118,29 +121,30 @@ const HowToSetup = ({ isOpen, onClose }) => {
                             </div>
                         </div>
                     </li>
-                    <li><strong>App Icon:</strong> You will need to upload one on the next page. Any image will do</li>
+                    <li><strong>App Icon:</strong> Upload any square image when prompted on the next screen.</li>
                   </ul>
-                  <p className="text-xs text-gray-500 mt-2">
-                    Note: The &quot;Authorization Callback Domain&quot; must match the domain in your address bar exactly.
+                  <p className="text-xs text-gray-400 mt-2">
+                    Enter only the domain name above (no <code className="text-gray-200">https://</code> or path). If you want to share your own app with up to 9 friends, you can also self-upgrade athlete capacity to 10 in Strava&apos;s API Settings Dashboard.
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-white font-semibold">
-                  <span className="flex items-center justify-center w-6 h-6 rounded-full bg-brand-orange text-xs">3</span>
-                  <h3>Copy Credentials</h3>
+                  <span className="flex items-center justify-center w-6 h-6 rounded-full bg-brand-orange text-xs text-white font-bold">3</span>
+                  <h3>Copy Credentials &amp; Connect</h3>
                 </div>
-                <p className="text-sm pl-8">
-                  Copy your <strong>Client ID</strong> and <strong>Client Secret</strong> from Strava and paste them into the form on the page - click &apos;Got it&apos; when ready.
+                <p className="text-sm pl-8 text-gray-300">
+                  Paste your numeric <strong>Client ID</strong> and <strong>Client Secret</strong> into the form on this page. Your Client Secret is removed from session storage as soon as Strava redirects back.
                 </p>
               </div>
             </div>
 
             <div className="mt-8 pt-6 border-t border-white/10 text-center">
               <button
+                type="button"
                 onClick={onClose}
-                className="px-6 py-2 bg-white/10 hover:bg-white/20 text-white rounded-full font-medium transition-colors"
+                className="px-6 py-2.5 min-h-11 bg-white/10 hover:bg-white/20 text-white rounded-full font-medium transition-colors"
               >
                 Got it
               </button>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { generateMockActivities, analyzeData } from './utils/dataProcessor';
+import { generateMockActivities, analyzeData, getComparisonCutoff } from './utils/dataProcessor';
 import { getAuthUrl, exchangeToken, fetchActivities, fetchAthlete } from './utils/stravaApi';
 import { getCityFromCoords } from './utils/geocoder';
 import { AlertCircle, HelpCircle } from 'lucide-react';
@@ -15,6 +15,7 @@ const STORAGE_KEY_YEAR = 'strava_review_year';
 const STORAGE_KEY_STATE = 'strava_oauth_state';
 const STORAGE_KEY_LOCATION = 'strava_review_location';
 const INITIAL_AUDIO_VOLUME = 0.5;
+const TOKEN_PROXY_URL = import.meta.env.VITE_STRAVA_TOKEN_PROXY_URL || '';
 
 function App() {
   const reducedMotion = useReducedMotion();
@@ -30,9 +31,11 @@ function App() {
   const [error, setError] = useState(null);
   const [started, setStarted] = useState(false);
   const [showHowTo, setShowHowTo] = useState(false);
-  
-  // Auth state
-  const [clientId, setClientId] = useState(import.meta.env.VITE_STRAVA_CLIENT_ID || '');
+
+  // Auth state (remember Client ID in sessionStorage; never persist Client Secret after callback)
+  const [clientId, setClientId] = useState(() => (
+    import.meta.env.VITE_STRAVA_CLIENT_ID || sessionStorage.getItem(STORAGE_KEY_CLIENT_ID) || ''
+  ));
   const [clientSecret, setClientSecret] = useState(import.meta.env.VITE_STRAVA_CLIENT_SECRET || '');
   const [needsCreds] = useState(!import.meta.env.VITE_STRAVA_CLIENT_ID);
 
@@ -94,7 +97,6 @@ function App() {
 
   const playEntrySound = () => {
     if (entryAudioRef.current) {
-        // Clear any existing fade out if we are restarting
         if (fadeIntervalRef.current) {
             clearInterval(fadeIntervalRef.current);
             fadeIntervalRef.current = null;
@@ -104,7 +106,7 @@ function App() {
             entryAudioRef.current.volume = INITIAL_AUDIO_VOLUME;
             entryAudioRef.current.currentTime = 0;
             entryAudioRef.current.play().catch(e => console.warn("Audio play failed", e));
-        } catch(e) {
+        } catch (e) {
             console.warn("Audio error", e);
         }
     }
@@ -126,10 +128,9 @@ function App() {
         const params = new URLSearchParams(window.location.search);
         const code = params.get('code');
         const authError = params.get('error');
-        
-        // Retrieve creds from storage if we were redirecting back
-        const storedClientId = sessionStorage.getItem(STORAGE_KEY_CLIENT_ID);
-        const storedClientSecret = sessionStorage.getItem(STORAGE_KEY_CLIENT_SECRET);
+
+        const storedClientId = import.meta.env.VITE_STRAVA_CLIENT_ID || sessionStorage.getItem(STORAGE_KEY_CLIENT_ID);
+        const storedClientSecret = import.meta.env.VITE_STRAVA_CLIENT_SECRET || sessionStorage.getItem(STORAGE_KEY_CLIENT_SECRET);
         const expectedState = sessionStorage.getItem(STORAGE_KEY_STATE);
         const returnedState = params.get('state');
 
@@ -142,7 +143,8 @@ function App() {
             sessionStorage.removeItem(STORAGE_KEY_CLIENT_SECRET);
             return;
         }
-        if (code && (!storedClientId || !storedClientSecret || !expectedState || returnedState !== expectedState)) {
+        const hasAuthCredentials = TOKEN_PROXY_URL || (storedClientId && storedClientSecret);
+        if (code && (!hasAuthCredentials || !expectedState || returnedState !== expectedState)) {
             sessionStorage.removeItem(STORAGE_KEY_STATE);
             sessionStorage.removeItem(STORAGE_KEY_CLIENT_SECRET);
             setError('Your connection session expired or could not be verified. Please connect again.');
@@ -154,33 +156,45 @@ function App() {
             setError('Activity access is needed to build your review. Please connect again and allow access.');
             return;
         }
-        
-        if (code && storedClientId && storedClientSecret) {
+
+        if (code && hasAuthCredentials) {
             sessionStorage.removeItem(STORAGE_KEY_STATE);
             sessionStorage.removeItem(STORAGE_KEY_CLIENT_SECRET);
-            // Trigger entry sound immediately on valid auth redirection
             playEntrySound();
 
             setLoading(true);
             setLoadingStatus('Authenticating with Strava...');
-            // Clear code from URL to clean up
             window.history.replaceState({}, document.title, window.location.pathname);
 
             try {
-                const tokenData = await exchangeToken(storedClientId, storedClientSecret, code);
-                
-                // Fetch athlete profile
+                const tokenData = await exchangeToken(storedClientId, storedClientSecret, code, {
+                    tokenProxyUrl: TOKEN_PROXY_URL || undefined,
+                });
+
                 setLoadingStatus('Fetching your profile...');
                 const athlete = await fetchAthlete(tokenData.access_token);
 
                 setLoadingStatus('Fetching your activities (this might take a moment)...');
                 const activities = await fetchActivities(tokenData.access_token, targetYear);
-                
+
+                let previousActivities = [];
+                if (targetYear > 2009) {
+                    setLoadingStatus(`Checking ${targetYear - 1} for year-on-year comparison...`);
+                    try {
+                        const cutoff = getComparisonCutoff(targetYear);
+                        const beforeTimestamp = cutoff.isPartialYear
+                            ? Math.floor(Date.UTC(targetYear - 1, cutoff.prevCutoffMonth - 1, cutoff.prevCutoffDay, 23, 59, 59) / 1000) + 86400
+                            : undefined;
+                        previousActivities = await fetchActivities(tokenData.access_token, targetYear - 1, { beforeTimestamp });
+                    } catch (prevErr) {
+                        console.warn(`Could not fetch ${targetYear - 1} comparison activities:`, prevErr);
+                    }
+                }
+
                 setLoadingStatus('Analysing your year...');
-                const result = analyzeData(activities, targetYear);
-                
+                const result = analyzeData(activities, targetYear, { previousActivities });
+
                 if (result) {
-                    // Enrich with geocoded city if needed
                     if (showLocation && result.topLocation && result.topLocation.requiresGeocoding && result.topLocation.center) {
                         setLoadingStatus('Finding your playground...');
                         const cityName = await getCityFromCoords(result.topLocation.center[0], result.topLocation.center[1]);
@@ -189,19 +203,25 @@ function App() {
                         }
                     }
 
-                    // Add athlete profile to data
                     result.athlete = athlete;
 
                     setData(result);
                     fadeOutEntrySound();
-                    setStarted(true); // Auto start if we have data from redirect
+                    setStarted(true);
                 } else {
                     setError(`No activities found for ${targetYear}. Go record some activities!`);
                 }
             } catch (err) {
                 console.error(err);
-                setError(err.message === 'Rate limit exceeded. Please try again later.' || err.message.startsWith('Too many activities')
-                    ? err.message : 'Failed to connect to Strava. Please check your credentials and try again.');
+                const message = err?.message || '';
+                const isActionableError =
+                    message === 'Rate limit exceeded. Please try again later.' ||
+                    message.startsWith('Too many activities') ||
+                    message.startsWith('This Strava API app') ||
+                    message.startsWith('Strava rejected');
+                setError(isActionableError
+                    ? message
+                    : 'Failed to connect to Strava. Please check your credentials and try again.');
             } finally {
                 fadeOutEntrySound();
                 setLoading(false);
@@ -213,26 +233,33 @@ function App() {
   }, [targetYear, showLocation]);
 
   const handleConnect = () => {
-      if (!clientId || !clientSecret) {
-          setError("Please enter your Client ID and Client Secret.");
+      const trimmedId = clientId.trim();
+      const trimmedSecret = clientSecret.trim();
+
+      if (!TOKEN_PROXY_URL && (!trimmedId || !trimmedSecret)) {
+          setError('Please enter your Strava Client ID and Client Secret.');
           return;
       }
-      
-      // Save to session storage for retrieval after redirect
-      sessionStorage.setItem(STORAGE_KEY_CLIENT_ID, clientId);
-      sessionStorage.setItem(STORAGE_KEY_CLIENT_SECRET, clientSecret);
+      if (!/^\d+$/.test(trimmedId)) {
+          setError('Client ID should be the numeric ID shown on your Strava API application page.');
+          return;
+      }
+
+      setError(null);
+      sessionStorage.setItem(STORAGE_KEY_CLIENT_ID, trimmedId);
+      if (!TOKEN_PROXY_URL) {
+          sessionStorage.setItem(STORAGE_KEY_CLIENT_SECRET, trimmedSecret);
+      }
       sessionStorage.setItem(STORAGE_KEY_YEAR, String(targetYear));
       sessionStorage.setItem(STORAGE_KEY_LOCATION, String(showLocation));
       const state = window.crypto.randomUUID();
       sessionStorage.setItem(STORAGE_KEY_STATE, state);
-      
-      // Use current URL without query/hash params as redirect URI to support subdirectories
+
       const redirectUri = `${window.location.origin}${window.location.pathname}`;
-      window.location.href = getAuthUrl(clientId, redirectUri, state);
+      window.location.href = getAuthUrl(trimmedId, redirectUri, state);
   };
 
   const handleDemo = async () => {
-      // Start music immediately
       playEntrySound();
 
       setLoading(true);
@@ -242,11 +269,10 @@ function App() {
         await new Promise(r => setTimeout(r, 800));
 
         const mock = generateMockActivities(targetYear);
-        // Ensure we analyze the same year we generated for
-        const result = analyzeData(mock, targetYear);
+        const prevMock = targetYear > 2009 ? generateMockActivities(targetYear - 1) : [];
+        const result = analyzeData(mock, targetYear, { previousActivities: prevMock });
 
         if (result) {
-            // Enrich with geocoded city if needed
             if (showLocation && result.topLocation && result.topLocation.requiresGeocoding && result.topLocation.center) {
                 setLoadingStatus('Finding your playground...');
                 const cityName = await getCityFromCoords(result.topLocation.center[0], result.topLocation.center[1]);
@@ -255,7 +281,6 @@ function App() {
                 }
             }
 
-            // Mock athlete profile
             result.athlete = {
                 username: 'Leroy Jenkins',
                 firstname: 'Leroy',
@@ -279,7 +304,6 @@ function App() {
       }
   };
 
-  // Reuse the loading spinner for Suspense fallback
   const LoadingFallback = () => (
     <div role="status" className="h-full w-full bg-black flex flex-col items-center justify-center gap-4">
         <div className="w-8 h-8 border-4 border-brand-orange border-t-transparent rounded-full motion-safe:animate-spin" />
@@ -293,9 +317,8 @@ function App() {
         <div className="w-full min-h-full flex flex-col items-center justify-center p-4 py-10 relative overflow-hidden">
             {/* Background accent */}
             <motion.div
+                aria-hidden="true"
                 animate={reducedMotion ? { top: '-20%', left: isDesktop ? '60%' : '40%' } : {
-                    // Rounded path (chamfered corners)
-                    // Start Top-Right-ish -> Turn -> Right -> Turn -> Bottom -> Turn -> Left -> Turn -> Top
                     top:  ['-20%', '-20%', '0%',   '40%',  '60%',  '60%',  '40%',  '0%',   '-20%', '-20%'],
                     left: isDesktop
                         ? ['60%',  '80%',  '85%',  '85%',  '80%',  '0%',   '-20%', '-20%', '0%',   '60%']
@@ -309,19 +332,19 @@ function App() {
                 className="absolute w-[500px] h-[500px] bg-brand-orange/20 rounded-full blur-[128px] pointer-events-none"
             />
 
-            <div className="z-10 w-full max-w-md flex flex-col items-center text-center">
+            <main className="z-10 w-full max-w-md flex flex-col items-center text-center">
             <h1 className="text-5xl md:text-7xl font-black mb-6 tracking-tighter">
                 STRAVA <br/> <span className="text-brand-orange">WRAPPED</span>
             </h1>
 
-            <p className="text-gray-400 mb-8 text-lg">
+            <p className="text-gray-300 mb-8 text-lg">
                 See your {targetYear} {targetYear === currentYear ? 'year so far' : 'year in review'}. <br/> Connect your account to get started.
             </p>
 
             {error && (
-                <div role="alert" className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-400 text-sm text-left">
-                    <AlertCircle size={20} />
-                    {error}
+                <div role="alert" className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-center gap-3 text-red-300 text-sm text-left">
+                    <AlertCircle size={20} className="shrink-0" aria-hidden="true" />
+                    <span>{error}</span>
                 </div>
             )}
 
@@ -333,26 +356,28 @@ function App() {
             ) : (
                 <div className="w-full space-y-4">
                     <div className="text-left">
-                        <label htmlFor="review-year" className="block text-xs uppercase font-bold text-gray-400 tracking-wider mb-2">Choose your year</label>
-                        <select id="review-year" value={targetYear} onChange={(e) => setTargetYear(Number(e.target.value))} className="w-full bg-zinc-900 border border-white/20 rounded-xl px-4 py-3 text-white">
+                        <label htmlFor="review-year" className="block text-xs uppercase font-bold text-gray-300 tracking-wider mb-2">Choose your year</label>
+                        <select id="review-year" value={targetYear} onChange={(e) => setTargetYear(Number(e.target.value))} className="w-full min-h-11 bg-zinc-900 border border-white/20 rounded-xl px-4 py-3 text-white">
                             {Array.from({ length: currentYear - 2008 }, (_, i) => currentYear - i).map(year => <option key={year} value={year}>{year}{year === currentYear ? ' (so far)' : ''}</option>)}
                         </select>
                     </div>
-                    {needsCreds && (
-                        <div className="p-6 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-sm space-y-4 text-left">
-                            <div className="space-y-3">
-                                <div className="flex justify-between items-center">
-                                    <label htmlFor="client-id" className="text-xs uppercase font-bold text-gray-500 tracking-wider">Client ID</label>
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowHowTo(true)}
-                                        className="text-brand-orange text-xs font-bold hover:text-white transition-colors flex items-center gap-1"
-                                        aria-haspopup="dialog"
-                                        title="Get help with setup"
-                                    >
-                                        <HelpCircle size={14} /> Setup Help
-                                    </button>
-                                </div>
+                    {needsCreds && !TOKEN_PROXY_URL && (
+                        <div className="p-5 md:p-6 bg-white/5 rounded-2xl border border-white/10 backdrop-blur-sm space-y-4 text-left">
+                            <div className="flex items-start justify-between gap-3 pb-2 border-b border-white/10">
+                                <p className="text-xs text-gray-300 leading-relaxed">
+                                    Privacy-first static site: connect with your own Strava API app (Single Player Mode works for your account).
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowHowTo(true)}
+                                    className="text-brand-orange text-xs font-bold hover:text-white transition-colors flex items-center gap-1 shrink-0 min-h-9 px-2 rounded-lg"
+                                    aria-haspopup="dialog"
+                                >
+                                    <HelpCircle size={14} aria-hidden="true" /> Setup Help
+                                </button>
+                            </div>
+                            <div className="space-y-2">
+                                <label htmlFor="client-id" className="block text-xs uppercase font-bold text-gray-300 tracking-wider">Client ID</label>
                                 <input
                                     id="client-id"
                                     type="text"
@@ -363,11 +388,11 @@ function App() {
                                     value={clientId}
                                     onChange={(e) => setClientId(e.target.value)}
                                     placeholder="e.g., 12345"
-                                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 focus:border-brand-orange transition-colors"
+                                    className="w-full min-h-11 bg-black/50 border border-white/15 rounded-lg px-4 py-3 focus:border-brand-orange transition-colors"
                                 />
                             </div>
-                            <div className="space-y-3">
-                                <label htmlFor="client-secret" className="text-xs uppercase font-bold text-gray-500 tracking-wider">Client Secret</label>
+                            <div className="space-y-2">
+                                <label htmlFor="client-secret" className="block text-xs uppercase font-bold text-gray-300 tracking-wider">Client Secret</label>
                                 <input
                                     id="client-secret"
                                     type="password"
@@ -376,36 +401,38 @@ function App() {
                                     value={clientSecret}
                                     onChange={(e) => setClientSecret(e.target.value)}
                                     placeholder="e.g., a1b2c3..."
-                                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 focus:border-brand-orange transition-colors"
+                                    className="w-full min-h-11 bg-black/50 border border-white/15 rounded-lg px-4 py-3 focus:border-brand-orange transition-colors"
                                 />
                             </div>
-                            <p className="text-xs text-gray-500">
-                                Your credentials are stored locally and sent only to Strava.
+                            <p className="text-xs text-gray-400">
+                                Stored only in session storage for the redirect; your Client Secret is cleared as soon as Strava returns.
                             </p>
                         </div>
                     )}
 
-                    <label className="flex items-start gap-3 text-left text-xs text-gray-400">
-                        <input type="checkbox" checked={showLocation} onChange={(e) => setShowLocation(e.target.checked)} className="mt-0.5 accent-brand-orange" />
+                    <label className="flex items-start gap-3 text-left text-xs text-gray-300 py-1 cursor-pointer">
+                        <input type="checkbox" checked={showLocation} onChange={(e) => setShowLocation(e.target.checked)} className="mt-0.5 w-4 h-4 accent-brand-orange shrink-0" />
                         <span>Name my most active area. This sends an approximate activity location to OpenStreetMap for a place name.</span>
                     </label>
 
                     <button
+                        type="button"
                         onClick={handleConnect}
-                        className="w-full px-8 py-4 bg-brand-orange text-white text-xl font-bold rounded-xl hover:bg-brand-orange/90 transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-brand-orange/20"
+                        className="w-full min-h-12 px-8 py-4 bg-brand-orange text-white text-xl font-bold rounded-xl hover:bg-brand-orange/90 transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-brand-orange/20"
                     >
                         Connect with Strava
                     </button>
 
                     <button
+                        type="button"
                         onClick={handleDemo}
-                        className="w-full px-4 py-2 text-sm text-gray-500 hover:text-white transition-colors"
+                        className="w-full min-h-11 px-4 py-2 text-sm text-gray-300 hover:text-white transition-colors"
                     >
-                        Try Demo Mode
+                        Try Demo Mode (no Strava app needed)
                     </button>
                 </div>
             )}
-            </div>
+            </main>
             <Suspense fallback={null}>
                 <HowToSetup isOpen={showHowTo} onClose={() => setShowHowTo(false)} />
             </Suspense>

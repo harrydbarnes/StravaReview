@@ -13,8 +13,13 @@ Run `npm test -- --runInBand`, `npm run lint`, and `npm run build` before deploy
 
 ## Connecting to Strava
 
-Create an application in [Strava API settings](https://www.strava.com/settings/api), set its authorisation callback domain to the hostname of this site, and enter its client ID and secret. Strava may restrict a new application to its owner's account. The site requests access to activities, including private activities, to build the review.
+Create an application in [Strava API settings](https://www.strava.com/settings/api) (Strava requires an active Strava subscription to register or manage an API app), set its authorisation callback domain to the hostname of this site, and enter its numeric Client ID and Client Secret. New apps start in Single Player Mode for your own account and can be self-upgraded to 10 athletes in Strava's dashboard. The site requests `activity:read_all` access to build your annual review and optional year-on-year comparison.
 
-The credentials are held in the browser's session storage during the authorisation redirect; the secret is removed after the callback. Activity data is processed in the browser. Optional place-name lookup sends an approximate activity location to OpenStreetMap when selected. Treat your client secret as a password and only enter it on a site you trust. Values built into a static site's `VITE_` environment variables are public and must not contain a shared client secret.
+Credentials are held in the browser's session storage during the authorisation redirect; the Client Secret is removed immediately after the callback. Activity data is processed in the browser. Optional place-name lookup sends an approximate activity location to OpenStreetMap when selected. Treat your Client Secret as a password and only enter it on a site you trust. Values built into a static site's `VITE_` environment variables are public and must not contain a shared client secret unless paired with a server-side token exchange endpoint (`VITE_STRAVA_TOKEN_PROXY_URL`).
 
-The year is based on each activity's local start date. The current year's story is a year-so-far snapshot. Some figures, including calories and marathon-pace comparisons, are estimates and should not be treated as training or medical advice.
+The year is based on each activity's local start date. The current year's story is a year-so-far snapshot, and year-on-year comparisons for an incomplete year use the equivalent calendar window from the previous year. Some figures, including calories and marathon-pace comparisons, are estimates and should not be treated as training or medical advice.
+
+## Deployment
+
+The live GitHub Pages site is deployed from the `2.0` branch by `.github/workflows/deploy.yml`. Keep `main` fast-forwarded to `2.0` (or restricted in the `github-pages` environment) so an older `main` workflow does not overwrite the live site.
+

@@ -193,19 +193,83 @@ const parseIsoDateTimeInts = (str) => {
     return { y, m, d, h, minute };
 };
 
-const getHoursInYear = (year) => {
-    return (year % 400 === 0 || (year % 100 !== 0 && year % 4 === 0)) ? 8784 : 8760;
+const FULL_DAY_NAMES = Object.freeze([
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+]);
+
+const isLeapYear = (year) => (year % 400 === 0) || (year % 100 !== 0 && year % 4 === 0);
+
+const getHoursInYear = (year) => (isLeapYear(year) ? 8784 : 8760);
+
+const getDaysInMonth = (year, monthIndex) => {
+  const days = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return days[monthIndex] || 30;
 };
 
-export const generateMockActivities = (year = new Date().getFullYear()) => {
+export const getComparisonCutoff = (year, referenceDate = new Date()) => {
+  const refYear = referenceDate.getFullYear();
+  if (year < refYear) {
+    return {
+      isPartialYear: false,
+      cutoffMonth: 12,
+      cutoffDay: 31,
+      prevCutoffMonth: 12,
+      prevCutoffDay: 31,
+      periodLabel: 'Full year',
+    };
+  }
+
+  const cutoffMonth = referenceDate.getMonth() + 1;
+  const cutoffDay = referenceDate.getDate();
+  const prevYear = year - 1;
+  const prevCutoffDay = (cutoffMonth === 2 && cutoffDay === 29 && !isLeapYear(prevYear)) ? 28 : cutoffDay;
+
+  return {
+    isPartialYear: true,
+    cutoffMonth,
+    cutoffDay,
+    prevCutoffMonth: cutoffMonth,
+    prevCutoffDay,
+    periodLabel: `Jan 1 – ${MONTH_NAMES[cutoffMonth - 1].slice(0, 3)} ${cutoffDay}`,
+  };
+};
+
+const extractActivityYmd = (act) => {
+  const activityDate = act.start_date_local || act.start_date;
+  if (!activityDate) return null;
+  if (typeof activityDate === 'string' && activityDate.length >= 10 && activityDate.charAt(4) === '-' && activityDate.charAt(7) === '-') {
+    const parsed = parseIsoDateTimeInts(activityDate);
+    if (parsed) return { y: parsed.y, m: parsed.m, d: parsed.d };
+  }
+  const d = new Date(activityDate);
+  if (isNaN(d.getTime())) return null;
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+};
+
+const filterActivitiesForYearPeriod = (allActivities, year, maxMonth = 12, maxDay = 31) => {
+  if (!allActivities || allActivities.length === 0) return [];
+  return allActivities.filter((a) => {
+    const ymd = extractActivityYmd(a);
+    if (!ymd || ymd.y !== year) return false;
+    return ymd.m < maxMonth || (ymd.m === maxMonth && ymd.d <= maxDay);
+  });
+};
+
+export const generateMockActivities = (year = new Date().getFullYear(), referenceDate = new Date()) => {
   const activities = [];
   const startYear = year;
+  const isCurrentYear = startYear === referenceDate.getFullYear();
+  const maxDateMs = isCurrentYear
+    ? new Date(startYear, referenceDate.getMonth(), referenceDate.getDate(), 23, 59, 59).getTime()
+    : new Date(startYear, 11, 31, 23, 59, 59).getTime();
+  const maxMonthIdx = isCurrentYear ? referenceDate.getMonth() : 11;
   const types = ['Run', 'Ride', 'Swim', 'Walk', 'Hike', 'Yoga', 'WeightTraining', 'Kayaking', 'RockClimbing'];
   const locations = ['Central Park', 'Golden Gate Park', 'Thames Path', 'Hyde Park', 'Richmond Park', 'Home Gym'];
 
   for (let i = 0; i < 150; i++) {
-    const month = Math.floor(Math.random() * 12);
-    const day = Math.floor(Math.random() * 28) + 1;
+    const month = Math.floor(Math.random() * (maxMonthIdx + 1));
+    const maxDayForMonth = (isCurrentYear && month === referenceDate.getMonth()) ? referenceDate.getDate() : 28;
+    const day = Math.floor(Math.random() * Math.max(1, maxDayForMonth)) + 1;
     const date = new Date(startYear, month, day);
     const type = types[Math.floor(Math.random() * types.length)];
     const distance = type === 'Ride' ? Math.random() * 50 + 10 : Math.random() * 10 + 2; // km
@@ -217,6 +281,9 @@ export const generateMockActivities = (year = new Date().getFullYear()) => {
         date.setHours(12, 30, 0);
     } else {
         date.setHours(Math.floor(Math.random() * 24), 0, 0);
+    }
+    if (date.getTime() > maxDateMs) {
+        date.setTime(maxDateMs);
     }
 
     activities.push({
@@ -242,12 +309,14 @@ export const generateMockActivities = (year = new Date().getFullYear()) => {
     });
   }
   
-  // Inject a "New Activity" specifically
+  // Inject a "New Activity" specifically (keep within current year window)
+  const kayakMonth = isCurrentYear ? Math.min(5, referenceDate.getMonth()) : 5;
+  const kayakDay = (isCurrentYear && kayakMonth === referenceDate.getMonth()) ? Math.min(15, referenceDate.getDate()) : 15;
   activities.push({
     id: 999,
     name: "First time Kayaking!",
     type: "Kayaking",
-    start_date: new Date(startYear, 5, 15).toISOString(),
+    start_date: new Date(startYear, kayakMonth, kayakDay).toISOString(),
     distance: 5000,
     moving_time: 3600,
     total_elevation_gain: 0,
@@ -267,8 +336,10 @@ const formatTo12Hour = (hour, minute) => {
     return `${displayHour}:${displayMin} ${suffix}`;
 };
 
-export const analyzeData = (allActivities, year = new Date().getFullYear()) => {
+export const analyzeData = (allActivities, year = new Date().getFullYear(), options = {}) => {
   if (!allActivities || allActivities.length === 0) return null;
+
+  const { previousActivities = null, referenceDate = new Date() } = options;
 
   // Filter for the given year
   // ⚡ Bolt Optimization: Fast string comparison to filter year before date parsing
@@ -322,8 +393,9 @@ export const analyzeData = (allActivities, year = new Date().getFullYear()) => {
 
   // ⚡ Bolt Optimization: Use Array for months (0-11) instead of Object with string keys
   // Benchmark: Removes ~12k object lookups per 1k activities
-  const months = new Array(12).fill(null).map(() => ({ count: 0, distance: 0, time: 0 }));
+  const months = new Array(12).fill(null).map(() => ({ count: 0, distance: 0, time: 0, activeDays: new Set() }));
   const activityTypes = {};
+  const dailyCountsByType = {};
   const locations = {};
   const coordinateClusters = new Map(); // ⚡ Bolt Optimization: Map with integer keys
 
@@ -462,9 +534,15 @@ export const analyzeData = (allActivities, year = new Date().getFullYear()) => {
       mStat.count++;
       mStat.time += time;
       mStat.distance += dist;
+      mStat.activeDays.add(dateInt);
 
       // Activity Type Stats
       const type = act.type || 'Unknown';
+      if (!dailyCountsByType[type]) {
+          dailyCountsByType[type] = new Array(7).fill(0);
+      }
+      dailyCountsByType[type][monSunIndex]++;
+
       if (!activityTypes[type]) {
           // ⚡ Bolt Optimization: Store firstDate as a string to avoid repeated Date -> String conversions
           // We prioritize raw strings if available (isIsoString) to avoid Date instantiation entirely
@@ -635,14 +713,145 @@ export const analyzeData = (allActivities, year = new Date().getFullYear()) => {
   // Top Months & Monthly Stats
   const monthlyStats = MONTH_NAMES.map((month, idx) => ({
       month,
+      monthIndex: idx,
       distance: months[idx].distance,
-      count: months[idx].count
+      count: months[idx].count,
+      activeDays: months[idx].activeDays.size,
   }));
 
   const topMonthsByDistance = [...monthlyStats]
     .filter(month => month.count > 0)
     .sort((a, b) => b.distance - a.distance)
     .slice(0, 3);
+
+  // Personal Highlights: Most Consistent Month & Favourite Sport/Run Day
+  const consistentMonths = [...monthlyStats]
+    .filter(m => m.activeDays > 0)
+    .sort((a, b) => (b.activeDays - a.activeDays) || (b.count - a.count) || (b.distance - a.distance));
+
+  let mostConsistentMonth = null;
+  if (consistentMonths.length > 0) {
+    const best = consistentMonths[0];
+    const isCurrentMonth = year === referenceDate.getFullYear() && best.monthIndex === referenceDate.getMonth();
+    const totalMonthDays = getDaysInMonth(year, best.monthIndex);
+    const daysInPeriod = isCurrentMonth ? Math.max(best.activeDays, referenceDate.getDate()) : totalMonthDays;
+    mostConsistentMonth = {
+      month: best.month,
+      activeDays: best.activeDays,
+      daysInPeriod,
+      consistencyPercent: Math.round((best.activeDays / daysInPeriod) * 100),
+      count: best.count,
+      distanceKm: Math.round(best.distance / 1000),
+    };
+  }
+
+  let favouriteSportDay = null;
+  let targetDaySport = null;
+  let targetDayCounts = null;
+  let targetSportTotal = 0;
+
+  if (activityTypes['Run'] && activityTypes['Run'].count >= 3) {
+    targetDaySport = 'Run';
+    targetDayCounts = dailyCountsByType['Run'];
+    targetSportTotal = activityTypes['Run'].count;
+  } else if (topSports.length > 0 && topSports[0].count >= 3) {
+    targetDaySport = topSports[0].type;
+    targetDayCounts = dailyCountsByType[targetDaySport];
+    targetSportTotal = topSports[0].count;
+  } else if (totalActivities >= 3) {
+    targetDaySport = 'All activities';
+    targetDayCounts = dailyCounts;
+    targetSportTotal = totalActivities;
+  }
+
+  if (targetDayCounts && targetSportTotal > 0) {
+    const maxDayCount = Math.max(...targetDayCounts);
+    if (maxDayCount > 0) {
+      const topDays = [];
+      for (let i = 0; i < 7; i++) {
+        if (targetDayCounts[i] === maxDayCount) topDays.push(FULL_DAY_NAMES[i]);
+      }
+      favouriteSportDay = {
+        sport: targetDaySport,
+        isRun: targetDaySport === 'Run',
+        days: topDays,
+        count: maxDayCount,
+        totalForSport: targetSportTotal,
+        sharePercent: Math.round((maxDayCount / targetSportTotal) * 100),
+      };
+    }
+  }
+
+  const personalHighlights = {
+    mostConsistentMonth,
+    favouriteSportDay,
+    activeWeeks: weeksActive.size,
+    longestWeeklyStreak: maxStreak,
+    sessionsPerActiveWeek: weeksActive.size > 0 ? Number((totalActivities / weeksActive.size).toFixed(1)) : 0,
+  };
+
+  // Year-on-Year Comparison (equivalent periods for partial years)
+  let yearOverYear = null;
+  if (year > 2009) {
+    const cutoff = getComparisonCutoff(year, referenceDate);
+    const prevSource = previousActivities || allActivities;
+    const prevFiltered = filterActivitiesForYearPeriod(prevSource, year - 1, cutoff.prevCutoffMonth, cutoff.prevCutoffDay);
+
+    if (prevFiltered.length > 0) {
+      const currFiltered = cutoff.isPartialYear
+        ? filterActivitiesForYearPeriod(activities, year, cutoff.cutoffMonth, cutoff.cutoffDay)
+        : activities;
+
+      if (currFiltered.length > 0) {
+        const summarizePeriod = (list) => {
+          let dist = 0;
+          let time = 0;
+          let elev = 0;
+          const daySet = new Set();
+          for (const item of list) {
+            dist += item.distance || 0;
+            time += item.moving_time || 0;
+            elev += item.total_elevation_gain || 0;
+            const ymd = extractActivityYmd(item);
+            if (ymd) daySet.add((ymd.y * 10000) + (ymd.m * 100) + ymd.d);
+          }
+          return {
+            activities: list.length,
+            distanceKm: Math.round(dist / 1000),
+            hours: Math.round(time / 3600),
+            timeSeconds: time,
+            elevationM: Math.round(elev),
+            activeDays: daySet.size,
+          };
+        };
+
+        const calcDeltaPct = (curr, prev) => (prev > 0 ? Math.round(((curr - prev) / prev) * 100) : null);
+
+        const currentPeriodStats = summarizePeriod(currFiltered);
+        const previousPeriodStats = summarizePeriod(prevFiltered);
+        const lowBaseline = prevFiltered.length < 5;
+
+        yearOverYear = {
+          currentYear: year,
+          previousYear: year - 1,
+          isPartialYear: cutoff.isPartialYear,
+          periodLabel: cutoff.periodLabel,
+          lowBaseline,
+          current: currentPeriodStats,
+          previous: previousPeriodStats,
+          deltas: lowBaseline
+            ? null
+            : {
+                activitiesPct: calcDeltaPct(currentPeriodStats.activities, previousPeriodStats.activities),
+                distancePct: calcDeltaPct(currentPeriodStats.distanceKm, previousPeriodStats.distanceKm),
+                hoursPct: calcDeltaPct(currentPeriodStats.timeSeconds, previousPeriodStats.timeSeconds),
+                elevationPct: calcDeltaPct(currentPeriodStats.elevationM, previousPeriodStats.elevationM),
+                activeDaysPct: calcDeltaPct(currentPeriodStats.activeDays, previousPeriodStats.activeDays),
+              },
+        };
+      }
+    }
+  }
 
   // Top Location Selection Logic
   // Strategy: Explicit City > Coordinate Cluster > Timezone Fallback > Generic Default
@@ -818,6 +1027,8 @@ if (!/^(GMT|UTC|UCT|Etc|Pacific|Central|Mountain|Eastern)/i.test(potentialLoc)) 
     newActivity: newActivity ? { type: newActivity.type, firstDate: new Date(newActivity.firstDate), id: newActivity.firstActivityId } : null,
     topMonthsByDistance,
     monthlyStats,
+    personalHighlights,
+    yearOverYear,
     topLocation,
     vibe // This is now an Array ["Side Quest Pro", "Night Owl"]
   };
